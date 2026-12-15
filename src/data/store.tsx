@@ -24,7 +24,7 @@ export function DataProvider({ userId, children, fallback }: { userId: string; c
     try { setData(await loadDataset(userId)); setError(null); } catch (e) { setError(friendly(e)); }
   }, [userId]);
   useEffect(() => { void reload(); }, [reload]);
-  useEffect(() => { if (data) document.documentElement.dataset.theme = data.prefs.theme; }, [data]);
+  useEffect(() => { if (data) document.documentElement.dataset.theme = data.prefs.theme; try { localStorage.setItem('ryke:theme', document.documentElement.dataset.theme ?? 'dark'); } catch { /* ignore */ } }, [data]);
 
   const tz = data?.profile.timezone || 'UTC';
   const trades = useMemo(() => (data ? buildTrades(data, tz) : []), [data, tz]);
