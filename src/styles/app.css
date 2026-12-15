@@ -157,3 +157,5 @@ main>*{animation:enter .55s var(--ease) both}main>*:nth-child(2){animation-delay
 
 .badge.pending{color:var(--accent);border-style:dashed}.badge.cancelled{color:var(--muted);text-decoration:line-through}.otype{color:var(--muted);text-transform:capitalize}
 .order-type{margin-bottom:.75rem}.more{border:1px solid var(--line);border-radius:14px;margin-bottom:1rem;background:var(--surface)}.more>summary{cursor:pointer;padding:.9rem 1.1rem;font-weight:600;list-style:none;display:flex;justify-content:space-between}.more>summary::after{content:'+';color:var(--muted);font-weight:400}.more[open]>summary::after{content:'\2212'}.more>.grid-form{padding:0 1.1rem 1.1rem}
+.more>summary{justify-content:flex-start;align-items:baseline;gap:.6rem}.more>summary small{color:var(--muted);font-weight:400}.more>summary::after{margin-left:auto}
+.trade-form .grid-form .field:has(select[name=instrument_id]){grid-column:span 1}
