@@ -31,7 +31,7 @@ export default function Trades() {
   const needle = q.trim().toLowerCase();
   const filtered = rows.filter(({ a, t }) =>
     inRange(dayKey(new Date(t.opened_at), tz), range)
-    && (!status || (status === 'active' ? a.status !== 'closed' : a.status === status))
+    && (!status || (status === 'active' ? a.status === 'open' || a.status === 'partial' : a.status === status))
     && (!outcome || (a.status === 'closed' && (outcome === 'win' ? a.net.gt(0) : outcome === 'loss' ? a.net.lt(0) : a.net.isZero())))
     && (!symbol || a.symbol === symbol) && (!direction || a.direction === direction)
     && (!needle || [a.symbol, a.strategy, t.setup_type, t.entry_reason, t.market_conditions, t.broker].some((s) => s?.toLowerCase().includes(needle))));
@@ -59,7 +59,7 @@ export default function Trades() {
       <Card>
         <div className="filters">
           <input type="search" aria-label="Search trades" placeholder="Search asset, strategy, setup, notes…" value={q} onChange={(e) => reset(setQ)(e.target.value)} />
-          <select aria-label="Status" value={status} onChange={(e) => reset(setStatus)(e.target.value)}><Options items={{ active: 'Open (incl. partial)', partial: 'Partially closed', closed: 'Closed' }} blank="Any status" /></select>
+          <select aria-label="Status" value={status} onChange={(e) => reset(setStatus)(e.target.value)}><Options items={{ active: 'Open (incl. partial)', pending: 'Pending orders', partial: 'Partially closed', closed: 'Closed', cancelled: 'Cancelled' }} blank="Any status" /></select>
           <select aria-label="Outcome" value={outcome} onChange={(e) => reset(setOutcome)(e.target.value)}><Options items={{ win: 'Winning', loss: 'Losing', even: 'Break-even' }} blank="Any outcome" /></select>
           <select aria-label="Instrument" value={symbol} onChange={(e) => reset(setSymbol)(e.target.value)}><Options items={Object.fromEntries(data.instruments.map((i) => [i.symbol, i.symbol]))} blank="All instruments" /></select>
           <select aria-label="Direction" value={direction} onChange={(e) => reset(setDirection)(e.target.value)}><Options items={{ buy: 'BUY', sell: 'SELL' }} blank="Buy & sell" /></select>
@@ -73,15 +73,16 @@ export default function Trades() {
                   <button onClick={() => setSort({ key: k, dir: sort.key === k ? (-sort.dir as 1 | -1) : -1 })}>{l}{sort.key === k ? (sort.dir === 1 ? ' ↑' : ' ↓') : ''}</button>
                 </th>))}</tr></thead>
               <tbody>{visible.map(({ a, t, currency }) => {
-                const money = a.status === 'open' ? '—' : fmtMoney(a.net, currency, true);
+                const live = a.status !== 'closed' && a.status !== 'partial';
+                const money = live ? '—' : fmtMoney(a.net, currency, true);
                 return (
                   <tr key={a.id} onClick={() => navigate(`/trades/${a.id}`)}>
                     <td data-l="Asset"><Link to={`/trades/${a.id}`} onClick={(e) => e.stopPropagation()}>{a.symbol}</Link></td>
-                    <td data-l="Side"><span className={`side-tag ${a.direction}`}>{a.direction.toUpperCase()}</span></td>
+                    <td data-l="Side"><span className={`side-tag ${a.direction}`}>{a.direction.toUpperCase()}</span>{t.order_type !== 'market' && <small className="otype"> {t.order_type}</small>}</td>
                     <td data-l="Entry">{fmtPlain(t.entry_price)}</td><td data-l="Stop">{fmtPlain(t.stop_loss)}</td><td data-l="Target">{fmtPlain(t.take_profit)}</td>
                     <td data-l="Lots">{fmtPlain(t.quantity)}</td>
                     <td data-l="Opened">{fmtDay(a.openDay)}</td><td data-l="Closed">{a.closeDay ? fmtDay(a.closeDay) : '—'}</td>
-                    <td data-l="Realised P&L" className={a.status === 'open' ? '' : tone(a.net)}>{money}</td>
+                    <td data-l="Realised P&L" className={live ? '' : tone(a.net)}>{money}</td>
                     <td data-l="R:R">{fmtNum(a.plannedRR && new Dec(a.plannedRR))}</td>
                     <td data-l="Strategy">{a.strategy}</td>
                     <td data-l="Status"><span className={`badge ${a.status}`}>{a.status}</span></td>

@@ -3,7 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { AuthScreen } from './auth/AuthScreen';
 import { Farewell, Splash } from './components/Cinematic';
-import { Emblem } from './components/Brand';
+import { AppSkeleton, BrandLoader, PageSkeleton } from './components/Loading';
 import { Layout } from './components/Layout';
 import { DataProvider } from './data/store';
 import Dashboard from './pages/Dashboard';
@@ -19,26 +19,18 @@ const Journal = lazy(() => import('./pages/Journal'));
 const Reports = lazy(() => import('./pages/Reports'));
 const Settings = lazy(() => import('./pages/Settings'));
 
-const Loading = ({ error, retry }: { error?: string | null; retry?: () => void }) => (
-  <div className="loading" role="status">
-    <Emblem size={52} />
-    <p>{error ?? 'Loading…'}</p>
-    {error && <button className="primary" onClick={retry}>Try again</button>}
-  </div>
-);
-
 function Gate() {
   const { ready, session, recovering, needsMfa, leaving, finishLeaving, logout } = useAuth();
   if (leaving) return <Farewell done={finishLeaving} />;
-  if (!ready) return <Loading />;
+  if (!ready) return <BrandLoader />;
   if (!session) return <AuthScreen />;
   if (needsMfa) return <AuthScreen forced="mfa" />;
   if (recovering) return <AuthScreen forced="reset" />;
   return (
     <DataProvider key={session.user.id} userId={session.user.id}
-      fallback={(error, retry) => <><Loading error={error} retry={retry} />{error && <button className="ghost center" onClick={() => void logout()}>Sign out</button>}</>}>
+      fallback={(error, retry) => <AppSkeleton error={error} retry={retry} extra={error ? <button className="ghost" onClick={() => void logout()}>Sign out</button> : undefined} />}>
       <Layout>
-        <Suspense fallback={<Loading />}>
+        <Suspense fallback={<PageSkeleton />}>
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/open" element={<OpenTrade />} />
@@ -63,8 +55,10 @@ function Gate() {
 const seen = () => { try { return sessionStorage.getItem('ryke:intro') === '1'; } catch { return false; } };
 
 export default function App() {
+  // Dev-only visual preview of the logout scene (stripped from production builds).
   const [intro, setIntro] = useState(!seen());
   const done = () => { try { sessionStorage.setItem('ryke:intro', '1'); } catch { /* ignore */ } setIntro(false); };
+  if (import.meta.env.DEV && new URLSearchParams(location.search).get('preview') === 'farewell') return <Farewell done={() => undefined} />;
   return (
     <BrowserRouter>
       <AuthProvider>

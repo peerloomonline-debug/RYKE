@@ -9,7 +9,7 @@ const COLUMNS: Record<string, [columns: string, order: string]> = {
   instruments: ['id,symbol,category', 'id'],
   instrument_specifications: [`instrument_id,quote_currency,tick_value_currency,${money('contract_size', 'tick_size', 'tick_value')}`, 'instrument_id'],
   strategies: ['id,name,description', 'id'],
-  trades: [`id,account_id,instrument_id,strategy_id,direction,broker,opened_at,timezone,setup_type,session,timeframe,market_conditions,entry_reason,confirmation,plan_followed,emotion_before,confidence,impulsive,in_plan,unrealised_at,status,closed_at,${money('entry_price', 'quantity', 'stop_loss', 'take_profit', 'planned_risk', 'potential_reward', 'unrealised_pnl', 'remaining_quantity', 'gross_pnl', 'total_fees', 'net_pnl')}`, 'id'],
+  trades: [`id,account_id,instrument_id,strategy_id,direction,broker,opened_at,timezone,setup_type,session,timeframe,market_conditions,entry_reason,confirmation,plan_followed,emotion_before,confidence,impulsive,in_plan,unrealised_at,order_type,status,closed_at,${money('entry_price', 'quantity', 'stop_loss', 'take_profit', 'planned_risk', 'potential_reward', 'unrealised_pnl', 'remaining_quantity', 'gross_pnl', 'total_fees', 'net_pnl')}`, 'id'],
   trade_closures: [`id,trade_id,closed_at,pnl_input_mode,close_method,close_reason,plan_followed,exit_justified,emotion_after,reflection,lessons,${money('quantity', 'exit_price', 'gross_pnl', 'commission', 'swap', 'other_fees', 'net_pnl')}`, 'id'],
   trade_tags: ['id,code,label', 'id'],
   trade_tag_assignments: ['trade_id,tag_id', 'trade_id'],

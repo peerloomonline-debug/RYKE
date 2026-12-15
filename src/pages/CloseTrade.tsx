@@ -14,7 +14,7 @@ export default function CloseTrade() {
   const { data } = useStore();
   const [params, setParams] = useSearchParams();
   const editing = data.closures.find((c) => c.id === params.get('edit'));
-  const open = data.trades.filter((t) => t.status !== 'closed').sort((a, b) => b.opened_at.localeCompare(a.opened_at));
+  const open = data.trades.filter((t) => t.status === 'open' || t.status === 'partial').sort((a, b) => b.opened_at.localeCompare(a.opened_at));
   const selected = data.trades.find((t) => t.id === (editing?.trade_id ?? params.get('trade'))) ?? open[0];
   const symbol = (t: Trade) => data.instruments.find((i) => i.id === t.instrument_id)?.symbol;
 
@@ -152,7 +152,7 @@ function ClosingForm({ trade, editing }: { trade: Trade; editing?: Closure }) {
       {Object.keys(errors).length > 0 && <Alert>Fix the highlighted fields above.</Alert>}
       <div className="actions sticky">
         <button type="button" className="ghost" onClick={() => navigate(-1)}>Cancel</button>
-        <button className="primary" disabled={busy}>{busy ? 'Saving…' : editing ? 'Save changes' : qty && qty.lt(available) ? 'Record partial close' : 'Close position'}</button>
+        <button className="primary" disabled={busy} aria-busy={busy}>{busy ? 'Saving…' : editing ? 'Save changes' : qty && qty.lt(available) ? 'Record partial close' : 'Close position'}</button>
       </div>
     </form>
   );

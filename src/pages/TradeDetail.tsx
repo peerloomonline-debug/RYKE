@@ -4,9 +4,9 @@ import { useStore } from '../data/store';
 import { friendly, run, supabase } from '../data/supabase';
 import { AuditRow, CLOSE_METHODS, CLOSE_REASONS, ENTRY_TYPES, SESSIONS } from '../data/types';
 import { Dec, fmtMoney, fmtNum, fmtPlain, parseDec } from '../lib/finance/money';
-import { fmtDateTime, fmtDay, fmtDuration } from '../lib/time';
+import { fmtDateTime, fmtDay, fmtDuration, zonedParts, zonedToUtc } from '../lib/time';
 import { useAction } from '../lib/form';
-import { Alert, Card, Confirm, Empty, PageHead, Stat, tone } from '../components/ui';
+import { Alert, Card, Confirm, Empty, Field, PageHead, Stat, tone } from '../components/ui';
 import { TagPicker, saveTags } from '../components/TagPicker';
 
 export default function TradeDetail() {
@@ -16,6 +16,7 @@ export default function TradeDetail() {
   const { busy, error, act } = useAction();
   const [confirm, setConfirm] = useState<{ kind: 'trade' } | { kind: 'closure'; id: string } | null>(null);
   const [mark, setMark] = useState('');
+  const [fill, setFill] = useState<{ price: string; date: string; time: string } | null>(null);
   const [history, setHistory] = useState<AuditRow[] | null>(null);
   const [historyError, setHistoryError] = useState('');
   const t = data.trades.find((x) => x.id === id);
@@ -33,8 +34,8 @@ export default function TradeDetail() {
   const tagIds = data.assignments.filter((x) => x.trade_id === t.id).map((x) => x.tag_id);
   const notes = data.journal.filter((j) => j.trade_id === t.id);
   const rows: [string, string | null | undefined][] = [
-    ['Account', account.name], ['Broker / prop firm', t.broker ?? account.broker], ['Opened', `${fmtDateTime(t.opened_at, t.timezone)} (${t.timezone})`],
-    ['Entry price', fmtPlain(t.entry_price)], ['Stop loss', fmtPlain(t.stop_loss)], ['Take profit', fmtPlain(t.take_profit)],
+    ['Account', account.name], ['Broker / prop firm', t.broker ?? account.broker], [t.status === 'pending' || t.status === 'cancelled' ? 'Order placed' : 'Opened', `${fmtDateTime(t.opened_at, t.timezone)} (${t.timezone})`],
+    [t.order_type === 'market' ? 'Entry price' : `Entry price (${t.order_type} order)`, fmtPlain(t.entry_price)], ['Stop loss', fmtPlain(t.stop_loss)], ['Take profit', fmtPlain(t.take_profit)],
     ['Lot size', fmtPlain(t.quantity)], ['Remaining', fmtPlain(t.remaining_quantity)], ['Strategy', a.strategy], ['Setup', t.setup_type],
     ['Session', t.session ? SESSIONS[t.session] : null], ['Timeframe', t.timeframe], ['Market conditions', t.market_conditions],
     ['Plan followed', t.plan_followed], ['Emotion before', t.emotion_before], ['Confidence', t.confidence ? `${t.confidence} / 5` : null],
@@ -54,20 +55,32 @@ export default function TradeDetail() {
     if (confirm?.kind === 'closure') { await run(supabase.from('trade_closures').delete().eq('id', confirm.id)); await reload(); }
     else { await run(supabase.from('trades').delete().eq('id', t.id)); navigate('/trades'); await reload(); }
   });
+  const startFill = () => { const w = zonedParts(new Date(), t.timezone); setFill({ price: new Dec(t.entry_price).toFixed(), date: w.date, time: w.time }); };
+  const confirmFill = () => act(async () => {
+    const price = parseDec(fill!.price);
+    if (!price || price.lte(0)) throw new Error('Enter the price the order was filled at.');
+    const at = zonedToUtc(fill!.date, fill!.time, t.timezone);
+    if (at.getTime() > Date.now() + 5 * 60000) throw new Error('The fill time is in the future.');
+    await run(supabase.from('trades').update({ status: 'open', entry_price: price.toFixed(), opened_at: at.toISOString() }).eq('id', t.id));
+    setFill(null); await reload();
+  });
+  const cancelOrder = () => act(async () => { await run(supabase.from('trades').update({ status: 'cancelled' }).eq('id', t.id)); await reload(); });
   const report = () => act(async () => { (await import('../reports/pdf')).downloadTradeReport(data, t.id, tz); });
 
   return (
     <>
-      <PageHead title={`${a.symbol} · ${a.direction.toUpperCase()}`} sub={`${a.status === 'open' ? 'Open position' : a.status === 'partial' ? 'Partially closed' : 'Closed'} · ${account.name}`}>
-        {a.status !== 'closed' && <Link className="btn primary" to={`/close?trade=${t.id}`}>Close</Link>}
+      <PageHead title={`${a.symbol} · ${a.direction.toUpperCase()}`} sub={`${{ pending: `Pending ${t.order_type} order`, open: 'Open position', partial: 'Partially closed', closed: 'Closed', cancelled: 'Cancelled order' }[a.status]} · ${account.name}`}>
+        {a.status === 'pending' && <button className="primary" onClick={startFill}>Mark as filled</button>}
+        {a.status === 'pending' && <button className="ghost" disabled={busy} aria-busy={busy} onClick={() => void cancelOrder()}>Cancel order</button>}
+        {(a.status === 'open' || a.status === 'partial') && <Link className="btn primary" to={`/close?trade=${t.id}`}>Close</Link>}
         <Link className="btn ghost" to={`/trades/${t.id}/edit`}>Edit</Link>
-        <button className="ghost" onClick={() => void report()} disabled={busy}>PDF report</button>
+        <button className="ghost" onClick={() => void report()} disabled={busy} aria-busy={busy}>PDF report</button>
         <button className="ghost danger-text" onClick={() => setConfirm({ kind: 'trade' })}>Delete</button>
       </PageHead>
       <Alert>{error}</Alert>
       <div className="stats">
-        <Stat label="Net realised P&L" value={a.status === 'open' ? '—' : money(t.net_pnl, true)} cls={a.status === 'open' ? '' : tone(a.net)} />
-        <Stat label="Gross / costs" value={a.status === 'open' ? '—' : money(t.gross_pnl, true)} hint={`Costs ${money(t.total_fees)}`} />
+        <Stat label="Net realised P&L" value={a.status !== 'closed' && a.status !== 'partial' ? '—' : money(t.net_pnl, true)} cls={a.status !== 'closed' && a.status !== 'partial' ? '' : tone(a.net)} />
+        <Stat label="Gross / costs" value={a.status !== 'closed' && a.status !== 'partial' ? '—' : money(t.gross_pnl, true)} hint={`Costs ${money(t.total_fees)}`} />
         <Stat label="Planned risk" value={money(t.planned_risk)} hint={`Potential reward ${money(t.potential_reward)}`} />
         <Stat label="Planned R:R" value={a.plannedRR ? `${fmtNum(a.plannedRR)} : 1` : '—'} hint={a.plannedRisk?.gt(0) && a.status === 'closed' ? `Realised ${fmtNum(a.net.div(a.plannedRisk))}R` : undefined} />
         <Stat label="Holding time" value={fmtDuration(a.closedAt ? a.closedAt.getTime() - a.openedAt.getTime() : null)} />
@@ -93,10 +106,21 @@ export default function TradeDetail() {
               </article>
             ))}
           </Card>
-          {a.status !== 'closed' && (
+          {fill && a.status === 'pending' && (
+            <Card title="Mark as filled">
+              <p className="note">Enter what actually happened. The position opens at the fill price and enters your statistics. Planned risk stays as saved.</p>
+              <div className="grid-form">
+                <Field label="Fill price"><input inputMode="decimal" value={fill.price} onChange={(e) => setFill({ ...fill, price: e.target.value })} /></Field>
+                <Field label="Fill date"><input type="date" value={fill.date} onChange={(e) => setFill({ ...fill, date: e.target.value })} /></Field>
+                <Field label="Fill time"><input type="time" value={fill.time} onChange={(e) => setFill({ ...fill, time: e.target.value })} /></Field>
+              </div>
+              <div className="row"><button className="primary" disabled={busy} aria-busy={busy} onClick={() => void confirmFill()}>Confirm fill</button><button className="ghost" onClick={() => setFill(null)}>Back</button></div>
+            </Card>
+          )}
+          {(a.status === 'open' || a.status === 'partial') && (
             <Card title="Unrealised valuation">
               <p className="note">No live price feed is connected. Enter your broker's current figure.{t.unrealised_pnl !== null && ` Last: ${money(t.unrealised_pnl, true)} (${fmtDateTime(t.unrealised_at!, tz)}).`}</p>
-              <div className="row"><input aria-label="Current unrealised P&L" placeholder={`Unrealised P&L (${account.currency})`} value={mark} onChange={(e) => setMark(e.target.value)} /><button className="ghost" disabled={busy || !mark} onClick={() => void saveMark()}>Update</button></div>
+              <div className="row"><input aria-label="Current unrealised P&L" placeholder={`Unrealised P&L (${account.currency})`} value={mark} onChange={(e) => setMark(e.target.value)} /><button className="ghost" disabled={busy || !mark} aria-busy={busy} onClick={() => void saveMark()}>Update</button></div>
             </Card>
           )}
           <Card title="Behaviour"><TagPicker value={tagIds} onChange={(ids) => void act(async () => { await saveTags(t.id, tagIds, ids); await reload(); })} /></Card>

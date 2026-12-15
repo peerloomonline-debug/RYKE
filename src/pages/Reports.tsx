@@ -53,7 +53,7 @@ export default function Reports() {
             {v.type === 'trade' && <Field label="Trade" wide><select {...bind('trade')}>{trades.map((t) => <option key={t.id} value={t.id}>{data.instruments.find((i) => i.id === t.instrument_id)?.symbol} {t.direction.toUpperCase()} · {fmtDay(dayKey(new Date(t.opened_at), tz))} · {t.status}</option>)}</select></Field>}
           </div>
           <Alert>{error}</Alert>
-          <div className="actions"><button className="primary" disabled={busy}>{busy ? 'Building…' : 'Download PDF'}</button></div>
+          <div className="actions"><button className="primary" disabled={busy} aria-busy={busy}>{busy ? 'Building…' : 'Download PDF'}</button></div>
         </form>
       </Card>
     </>

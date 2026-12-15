@@ -11,7 +11,7 @@ export const passwordProblem = (p: string) =>
 type Mode = 'login' | 'register' | 'forgot' | 'reset' | 'mfa';
 
 export function AuthScreen({ forced }: { forced?: 'reset' | 'mfa' }) {
-  const { finishRecovery, refreshMfa, logout } = useAuth();
+  const { finishRecovery, refreshMfa, logout, flash, clearFlash } = useAuth();
   const [chosen, setMode] = useState<Mode>('login');
   const mode = forced ?? chosen;
   const [email, setEmail] = useState('');
@@ -22,9 +22,14 @@ export function AuthScreen({ forced }: { forced?: 'reset' | 'mfa' }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
+  async function resend() {
+    const { error } = await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: window.location.origin } });
+    if (error) setError(friendly(error)); else { setError(''); setNotice('Verification email sent. Check your inbox (and spam).'); }
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault();
-    setError(''); setNotice('');
+    clearFlash(); setError(''); setNotice('');
     if (mode === 'register' || mode === 'reset') { const p = passwordProblem(password); if (p) return setError(p); }
     setBusy(true);
     try {
@@ -37,7 +42,7 @@ export function AuthScreen({ forced }: { forced?: 'reset' | 'mfa' }) {
           options: { emailRedirectTo: window.location.origin, data: { display_name: name, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } },
         });
         if (error) throw error;
-        if (!data.session) { setNotice('Check your email and follow the verification link, then sign in.'); setMode('login'); setPassword(''); }
+        if (!data.session) { setNotice('Almost there: we sent a verification link to your email. Open it, then sign in.'); setMode('login'); setPassword(''); }
       } else if (mode === 'forgot') {
         const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
         if (error) throw error;
@@ -71,8 +76,10 @@ export function AuthScreen({ forced }: { forced?: 'reset' | 'mfa' }) {
       <form onSubmit={submit} noValidate>
         <h2>{titles[mode]}</h2>
         {!configured && <Alert>Supabase is not configured. Copy .env.example to .env and restart.</Alert>}
+        {flash && <Alert kind={flash.kind}>{flash.text}</Alert>}
         <Alert>{error}</Alert>
         <Alert kind="info">{notice}</Alert>
+        {/not confirmed/i.test(error) && <button type="button" className="ghost" disabled={busy || !email} onClick={() => void resend()}>Resend verification email</button>}
         {mode === 'register' && <Field label="Name"><input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" maxLength={80} /></Field>}
         {['login', 'register', 'forgot'].includes(mode) && <Field label="Email"><input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></Field>}
         {['login', 'register', 'reset'].includes(mode) && (
@@ -81,7 +88,7 @@ export function AuthScreen({ forced }: { forced?: 'reset' | 'mfa' }) {
           </Field>
         )}
         {mode === 'mfa' && <Field label="6-digit code from your authenticator"><input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} /></Field>}
-        <button className="primary" disabled={busy}>{busy ? 'Please wait…' : { login: 'Sign in', register: 'Register', forgot: 'Send reset link', reset: 'Save password', mfa: 'Verify' }[mode]}</button>
+        <button className="primary" disabled={busy} aria-busy={busy}>{busy ? 'Please wait…' : { login: 'Sign in', register: 'Register', forgot: 'Send reset link', reset: 'Save password', mfa: 'Verify' }[mode]}</button>
         <div className="auth-links">
           {mode === 'login' && <><button type="button" onClick={() => { setMode('register'); setError(''); }}>Create an account</button><button type="button" onClick={() => { setMode('forgot'); setError(''); }}>Forgot password?</button></>}
           {(mode === 'register' || mode === 'forgot') && <button type="button" onClick={() => { setMode('login'); setError(''); }}>Back to sign in</button>}

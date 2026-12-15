@@ -10,7 +10,7 @@ function fixture(n: number): Dataset {
     const day = new Date(Date.UTC(2026, 0, 2 + i * 2, 9)).toISOString();
     const win = i % 3 !== 0, q = '1', net = win ? 120.5 + i : -80.25;
     const id = `t${i}`;
-    trades.push({ id, account_id: 'a', instrument_id: i % 2 ? 'i1' : 'i2', strategy_id: 's1', direction: i % 2 ? 'buy' : 'sell', broker: null, opened_at: day, timezone: 'UTC',
+    trades.push({ id, account_id: 'a', instrument_id: i % 2 ? 'i1' : 'i2', strategy_id: 's1', direction: i % 2 ? 'buy' : 'sell', order_type: 'market', broker: null, opened_at: day, timezone: 'UTC',
       entry_price: '2400.5', quantity: q, stop_loss: i % 2 ? '2390' : '2410', take_profit: i % 2 ? '2430' : '2380', planned_risk: '100', potential_reward: '200', setup_type: null, session: 'london', timeframe: 'H1',
       market_conditions: null, entry_reason: 'Break and retest → continuation', confirmation: null, plan_followed: 'yes', emotion_before: 'calm', confidence: 4, impulsive: false, in_plan: true,
       unrealised_pnl: null, unrealised_at: null, status: i === n - 1 ? 'open' : 'closed', remaining_quantity: i === n - 1 ? '1' : '0', closed_at: null, gross_pnl: String(net), total_fees: '0', net_pnl: String(net) });

@@ -99,7 +99,7 @@ function EntryForm({ entry, tradeId, onClose }: { entry?: JournalEntry; tradeId:
           <Field label="Linked trade" wide><select {...bind('trade_id')}><option value="">None</option>{[...data.trades].sort((a, b) => b.opened_at.localeCompare(a.opened_at)).map((t) => <option key={t.id} value={t.id}>{data.instruments.find((i) => i.id === t.instrument_id)?.symbol} {t.direction.toUpperCase()} · {fmtDay(t.opened_at.slice(0, 10))}</option>)}</select></Field>
         </div>
         <Alert>{error}</Alert>
-        <div className="actions"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button className="primary" disabled={busy}>Save entry</button></div>
+        <div className="actions"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button className="primary" disabled={busy} aria-busy={busy}>Save entry</button></div>
       </form>
     </Modal>
   );
@@ -127,7 +127,7 @@ function GoalForm({ goal, onClose }: { goal?: Goal; onClose: () => void }) {
         <Field label="Target date"><input type="date" {...bind('target_date')} /></Field>
         <Field label="Status"><select {...bind('status')}><Options items={STATUS} /></select></Field>
         <Alert>{error}</Alert>
-        <div className="actions"><button className="primary" disabled={busy}>Save goal</button></div>
+        <div className="actions"><button className="primary" disabled={busy} aria-busy={busy}>Save goal</button></div>
       </form>
     </Modal>
   );

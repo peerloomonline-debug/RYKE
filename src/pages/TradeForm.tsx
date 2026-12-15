@@ -30,7 +30,7 @@ export default function TradeForm() {
     return {
       account_id: existing?.account_id ?? accounts[0]?.id ?? '', instrument_id: existing?.instrument_id ?? data.instruments[0]?.id ?? NEW,
       symbol: '', category: 'forex', contract_size: '', quote_currency: '', tick_size: '', tick_value: '', tick_value_currency: '',
-      direction: existing?.direction ?? 'buy', broker: existing?.broker ?? '', date: when.date, time: when.time, timezone: zone,
+      direction: existing?.direction ?? 'buy', order_type: existing?.order_type ?? 'market', broker: existing?.broker ?? '', date: when.date, time: when.time, timezone: zone,
       entry: plain(existing?.entry_price), quantity: plain(existing?.quantity), stop: plain(existing?.stop_loss), target: plain(existing?.take_profit),
       risk: plain(existing?.planned_risk),
       strategy: data.strategies.find((s) => s.id === existing?.strategy_id)?.name ?? '', setup_type: existing?.setup_type ?? '',
@@ -83,7 +83,8 @@ export default function TradeForm() {
       if (name) strategyId = data.strategies.find((s) => s.name.toLowerCase() === name.toLowerCase())?.id
         ?? (await run(supabase.from('strategies').insert({ name }).select('id').single()))!.id;
       const row = {
-        account_id: account.id, instrument_id: instrumentId, strategy_id: strategyId, direction: v.direction, broker: orNull(v.broker),
+        account_id: account.id, instrument_id: instrumentId, strategy_id: strategyId, direction: v.direction, order_type: v.order_type,
+        ...(v.order_type !== 'market' && (!existing || existing.status === 'pending') ? { status: 'pending' } : {}), broker: orNull(v.broker),
         opened_at: openedAt!.toISOString(), timezone: v.timezone, entry_price: v.entry.trim(), quantity: v.quantity.trim(),
         stop_loss: orNull(v.stop), take_profit: orNull(v.target),
         planned_risk: risk ? risk.toFixed(4) : null, potential_reward: reward ? reward.toFixed(4) : null,
@@ -100,80 +101,79 @@ export default function TradeForm() {
     });
   }
 
+  const pending = v.order_type !== 'market';
+  const kind = pending ? `${v.direction} ${v.order_type}` : v.direction;
+  const lockType = !!existing && existing.status !== 'pending';
+  const priceLabel = v.order_type === 'limit' ? 'Limit price' : v.order_type === 'stop' ? 'Stop price' : 'Entry price';
   return (
     <>
-      <PageHead title={existing ? 'Edit trade' : 'Open trade'} sub={existing ? 'Changes are recorded in the audit history.' : 'Record a new position. It stays open, outside win/loss statistics, until you close it.'} />
+      <PageHead title={existing ? 'Edit trade' : 'New trade'} sub={existing ? 'Changes are recorded in the audit history.' : pending ? 'A pending order stays outside your statistics until you mark it as filled.' : 'Just the essentials. Everything else is optional.'} />
       <form onSubmit={submit} noValidate className="trade-form">
-        <Card title="Trade identification">
+        <Card title={kind.replace(/^./, (c) => c.toUpperCase())}>
+          <div className="segmented wide order-type" role="radiogroup" aria-label="Order type">
+            {([['market', 'Market'], ['limit', 'Limit'], ['stop', 'Stop']] as const).map(([k, l]) => <button type="button" role="radio" aria-checked={v.order_type === k} key={k} disabled={lockType} onClick={() => set('order_type', k)}>{l}</button>)}
+          </div>
           <div className="segmented wide" role="radiogroup" aria-label="Direction">
             {(['buy', 'sell'] as const).map((d) => <button type="button" role="radio" aria-checked={v.direction === d} key={d} className={d} onClick={() => set('direction', d)}>{d.toUpperCase()}</button>)}
           </div>
           <div className="grid-form">
-            <Field label="Trading account"><select {...bind('account_id')}>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.currency})</option>)}</select></Field>
-            <Field label="Instrument / asset"><select {...bind('instrument_id')}>{data.instruments.map((i) => <option key={i.id} value={i.id}>{i.symbol} · {i.category}</option>)}<option value={NEW}>+ New instrument</option></select></Field>
+            <Field label="Instrument"><select {...bind('instrument_id')}>{data.instruments.map((i) => <option key={i.id} value={i.id}>{i.symbol}</option>)}<option value={NEW}>+ New instrument</option></select></Field>
+            {isNew && <Field label="Symbol" error={errors.symbol}><input {...bind('symbol')} placeholder="XAUUSD" maxLength={30} autoFocus /></Field>}
+            {accounts.length > 1 && <Field label="Account"><select {...bind('account_id')}>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.currency})</option>)}</select></Field>}
+            <Field label={priceLabel} error={errors.entry}><input inputMode="decimal" {...bind('entry')} /></Field>
+            <Field label="Lot size" error={errors.quantity}><input inputMode="decimal" {...bind('quantity')} /></Field>
+            <Field label="Stop loss" error={errors.stop}><input inputMode="decimal" {...bind('stop')} /></Field>
+            <Field label="Take profit" error={errors.target}><input inputMode="decimal" {...bind('target')} /></Field>
+          </div>
+          <div className="calc" aria-live="polite">
+            <Stat label="Reward : risk" value={plan.rewardRisk ? `${fmtNum(plan.rewardRisk)} : 1` : '—'} />
+            <Stat label="Planned risk" value={fmtMoney(risk, account.currency)} cls={risk ? 'neg' : ''} />
+            <Stat label="Potential reward" value={fmtMoney(reward, account.currency)} cls={reward ? 'pos' : ''} />
+          </div>
+        </Card>
+        <details className="more">
+          <summary>Add context <small>optional</small></summary>
+          <div className="grid-form">
+            <Field label="Strategy"><input {...bind('strategy')} list="strategies" maxLength={80} /></Field>
+            <datalist id="strategies">{data.strategies.map((s) => <option key={s.id} value={s.name} />)}</datalist>
+            <Field label="Why this trade?" wide><textarea rows={2} {...bind('entry_reason')} maxLength={4000} /></Field>
+            <Field label="How do you feel?"><select {...bind('emotion_before')}><Options items={EMOTIONS} blank="Skip" /></select></Field>
+            <Field label="Confidence"><select {...bind('confidence')}><Options items={{ 1: '1 · Very low', 2: '2 · Low', 3: '3 · Moderate', 4: '4 · High', 5: '5 · Very high' }} blank="Skip" /></select></Field>
+            <TagPicker value={tags} onChange={setTags} />
+          </div>
+        </details>
+        <details className="more">
+          <summary>Advanced <small>time, risk override, setup, new-instrument specs</small></summary>
+          <div className="grid-form">
+            <Field label={pending ? 'Order placed (date)' : 'Trade date'} error={errors.date}><input type="date" required {...bind('date')} /></Field>
+            <Field label="Time"><input type="time" required {...bind('time')} /></Field>
+            <Field label="Time zone"><select {...bind('timezone')}>{[...new Set([v.timezone, ...zones()])].map((z) => <option key={z}>{z}</option>)}</select></Field>
+            <Field label={`Planned risk (${account.currency})`} error={errors.risk} hint={plan.risk ? 'Blank uses the calculated value.' : 'Enter it, or add contract specifications.'}><input inputMode="decimal" {...bind('risk')} placeholder={plan.risk?.toFixed(2) ?? ''} /></Field>
+            <Field label="Broker / prop firm"><input {...bind('broker')} placeholder={account.broker ?? ''} maxLength={80} /></Field>
+            <Field label="Setup type"><input {...bind('setup_type')} maxLength={80} placeholder="Break and retest" /></Field>
+            <Field label="Session"><select {...bind('session')}><Options items={SESSIONS} blank="Skip" /></select></Field>
+            <Field label="Timeframe"><select {...bind('timeframe')}><Options items={Object.fromEntries(['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1'].map((x) => [x, x]))} blank="Skip" /></select></Field>
+            <Field label="Market conditions" wide><input {...bind('market_conditions')} maxLength={500} /></Field>
+            <Field label="Technical confirmation" wide><textarea rows={2} {...bind('confirmation')} maxLength={4000} /></Field>
+            <Field label="Plan followed?"><select {...bind('plan_followed')}><Options items={{ yes: 'Yes', no: 'No', partially: 'Partially' }} blank="Skip" /></select></Field>
+            <Field label="Impulsive entry?"><select {...bind('impulsive')}><Options items={{ no: 'No', yes: 'Yes' }} blank="Skip" /></select></Field>
+            <Field label="Part of the plan?"><select {...bind('in_plan')}><Options items={{ yes: 'Yes', no: 'No' }} blank="Skip" /></select></Field>
             {isNew && <>
-              <Field label="Symbol" error={errors.symbol}><input {...bind('symbol')} placeholder="XAUUSD" maxLength={30} /></Field>
-              <Field label="Asset category"><select {...bind('category')}><Options items={CATEGORIES} /></select></Field>
-              <p className="note wide">Contract specifications (optional, from your broker). Money risk and exposure are only calculated when these are provided.</p>
-              <Field label="Contract size (units per lot)" error={errors.contract_size}><input inputMode="decimal" {...bind('contract_size')} /></Field>
+              <p className="note wide">New instrument specifications (from your broker). Money risk and exposure are only calculated when provided.</p>
+              <Field label="Category"><select {...bind('category')}><Options items={CATEGORIES} /></select></Field>
+              <Field label="Contract size" error={errors.contract_size}><input inputMode="decimal" {...bind('contract_size')} /></Field>
               <Field label="Quote currency" error={errors.quote_currency}><input {...bind('quote_currency')} maxLength={3} placeholder="USD" /></Field>
               <Field label="Tick size" error={errors.tick_size}><input inputMode="decimal" {...bind('tick_size')} /></Field>
               <Field label="Tick value per lot" error={errors.tick_value}><input inputMode="decimal" {...bind('tick_value')} /></Field>
               <Field label="Tick value currency" error={errors.tick_value_currency}><input {...bind('tick_value_currency')} maxLength={3} /></Field>
             </>}
-            <Field label="Broker / prop firm (optional)"><input {...bind('broker')} placeholder={account.broker ?? ''} maxLength={80} /></Field>
-            <Field label="Trade date" error={errors.date}><input type="date" required {...bind('date')} /></Field>
-            <Field label="Opening time"><input type="time" required {...bind('time')} /></Field>
-            <Field label="Time zone"><select {...bind('timezone')}>{[...new Set([v.timezone, ...zones()])].map((z) => <option key={z}>{z}</option>)}</select></Field>
           </div>
-        </Card>
-        <Card title="Position">
-          <div className="grid-form">
-            <Field label="Entry price" error={errors.entry}><input inputMode="decimal" {...bind('entry')} /></Field>
-            <Field label="Lot size / quantity" error={errors.quantity}><input inputMode="decimal" {...bind('quantity')} /></Field>
-            <Field label="Stop-loss price" error={errors.stop}><input inputMode="decimal" {...bind('stop')} /></Field>
-            <Field label="Take-profit price" error={errors.target}><input inputMode="decimal" {...bind('target')} /></Field>
-            <Field label={`Planned risk (${account.currency})`} error={errors.risk} hint={plan.risk ? 'Leave blank to use the calculated value.' : 'Enter it yourself, or add contract specifications.'}>
-              <input inputMode="decimal" {...bind('risk')} placeholder={plan.risk?.toFixed(2) ?? ''} />
-            </Field>
-          </div>
-          <div className="calc" aria-live="polite">
-            <Stat label="Stop distance" value={plan.stopDistance?.toString() ?? '—'} />
-            <Stat label="Target distance" value={plan.targetDistance?.toString() ?? '—'} />
-            <Stat label="Reward : risk" value={plan.rewardRisk ? `${fmtNum(plan.rewardRisk)} : 1` : '—'} />
-            <Stat label="Planned risk" value={fmtMoney(risk, account.currency)} cls={risk ? 'neg' : ''} />
-            <Stat label="Potential reward" value={fmtMoney(reward, account.currency)} cls={reward ? 'pos' : ''} />
-            <Stat label="Position exposure" value={plan.exposure ? fmtMoney(plan.exposure, plan.exposureCurrency!) : '—'} />
-          </div>
-          {plan.notes.map((n) => <p className="note" key={n}>{n}</p>)}
-        </Card>
-        <Card title="Strategy">
-          <div className="grid-form">
-            <Field label="Strategy name"><input {...bind('strategy')} list="strategies" maxLength={80} /></Field>
-            <datalist id="strategies">{data.strategies.map((s) => <option key={s.id} value={s.name} />)}</datalist>
-            <Field label="Setup type"><input {...bind('setup_type')} maxLength={80} placeholder="Break and retest" /></Field>
-            <Field label="Market session"><select {...bind('session')}><Options items={SESSIONS} blank="Not recorded" /></select></Field>
-            <Field label="Timeframe"><select {...bind('timeframe')}><Options items={Object.fromEntries(['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1'].map((x) => [x, x]))} blank="Not recorded" /></select></Field>
-            <Field label="Market conditions" wide><input {...bind('market_conditions')} maxLength={500} placeholder="Trending, ranging, news day…" /></Field>
-            <Field label="Entry justification" wide><textarea rows={3} {...bind('entry_reason')} maxLength={4000} /></Field>
-            <Field label="Supporting technical confirmation" wide><textarea rows={2} {...bind('confirmation')} maxLength={4000} /></Field>
-            <Field label="Trading plan followed?"><select {...bind('plan_followed')}><Options items={{ yes: 'Yes', no: 'No', partially: 'Partially' }} blank="Not answered" /></select></Field>
-          </div>
-        </Card>
-        <Card title="Psychology">
-          <div className="grid-form">
-            <Field label="Emotional state before entry"><select {...bind('emotion_before')}><Options items={EMOTIONS} blank="Not recorded" /></select></Field>
-            <Field label="Confidence level"><select {...bind('confidence')}><Options items={{ 1: '1 · Very low', 2: '2 · Low', 3: '3 · Moderate', 4: '4 · High', 5: '5 · Very high' }} blank="Not recorded" /></select></Field>
-            <Field label="Was the entry impulsive?"><select {...bind('impulsive')}><Options items={{ no: 'No', yes: 'Yes' }} blank="Not answered" /></select></Field>
-            <Field label="Was it part of the trading plan?"><select {...bind('in_plan')}><Options items={{ yes: 'Yes', no: 'No' }} blank="Not answered" /></select></Field>
-            <TagPicker value={tags} onChange={setTags} />
-          </div>
-        </Card>
+        </details>
         <Alert>{error}</Alert>
         {Object.keys(errors).length > 0 && <Alert>Fix the highlighted fields above.</Alert>}
         <div className="actions sticky">
           <button type="button" className="ghost" onClick={() => navigate(-1)}>Cancel</button>
-          <button className="primary" disabled={busy}>{busy ? 'Saving…' : existing ? 'Save changes' : 'Open position'}</button>
+          <button className="primary" disabled={busy} aria-busy={busy}>{busy ? 'Saving…' : existing ? 'Save changes' : pending ? 'Place order' : 'Open position'}</button>
         </div>
       </form>
     </>

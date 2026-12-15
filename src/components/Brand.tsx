@@ -3,16 +3,16 @@ import { brand } from '../config/brand';
 const path = (pts: readonly (readonly [number, number])[], close = false) => `M${pts.map((p) => p.join(' ')).join('L')}${close ? 'Z' : ''}`;
 
 /** Original hexagonal emblem. `depth` stacks offset copies for a dimensional, extruded look. */
-export function Emblem({ size = 32, depth = 0, className = '' }: { size?: number; depth?: number; className?: string }) {
+export function Emblem({ size = 32, depth = 0, className = '', trace = false }: { size?: number; depth?: number; className?: string; trace?: boolean }) {
   const { frame, glyph } = brand.emblem;
   const shape = (
     <>
-      <path d={path(frame, true)} strokeWidth="4" />
-      {glyph.map((g, i) => <path key={i} d={path(g)} strokeWidth="6.5" />)}
+      <path d={path(frame, true)} strokeWidth="4" pathLength="1" />
+      {glyph.map((g, i) => <path key={i} d={path(g)} strokeWidth="6.5" pathLength="1" />)}
     </>
   );
   return (
-    <svg className={`emblem ${className}`} width={size} height={size} viewBox="0 0 100 100" role="img" aria-label={`${brand.name} emblem`} fill="none" strokeLinejoin="bevel">
+    <svg className={`emblem ${trace ? 'trace' : ''} ${className}`} width={size} height={size} viewBox="0 0 100 100" role="img" aria-label={`${brand.name} emblem`} fill="none" strokeLinejoin="bevel">
       <defs>
         <linearGradient id="ryke-metal" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#e9e7ff" /><stop offset=".45" stopColor={brand.colors.accent} /><stop offset="1" stopColor="#3b2f8f" />

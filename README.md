@@ -39,3 +39,12 @@ RLS on every table with per-command policies; composite foreign keys `(id, user_
 
 ## Licences / IP
 See `LICENSES.md`, `THIRD_PARTY_NOTICES.md`, `ATTRIBUTIONS.md`, `BRAND_ASSETS.md`. Brand clearance still required.
+
+## Authentication emails
+Branded templates live in `supabase/templates/`. They are not applied automatically: paste each into Supabase Dashboard -> Authentication -> Emails (or run `supabase config push` with the CLI). Set Authentication -> URL Configuration -> Site URL to your deployed address and add it, plus `http://localhost:5173`, to the redirect URLs. Links use the `token_hash` pattern, which the app verifies on load.
+
+## Orders
+A trade can be a market position or a pending limit/stop order (buy limit, sell limit, buy stop, sell stop). Pending orders stay out of all statistics until marked as filled on the trade page; they can also be cancelled. Migration `0004_pending_orders.sql`.
+
+## Dev preview
+`npm run dev` then open `/?preview=farewell` to watch the logout animation (stripped from production builds).

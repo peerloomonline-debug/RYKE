@@ -23,10 +23,10 @@ export function accountRisk(account: Account, rule: RiskRule | undefined, allTra
   const curve = equityCurve(closures, start);
   const peak = curve.reduce((p, x) => Dec.max(p, x.equity), start);
   const todayNet = sum(closures.filter((c) => dayKey(c.at, tz) === today).map((c) => c.net));
-  const open = trades.filter((t) => t.status !== 'closed');
+  const open = trades.filter((t) => t.status === 'open' || t.status === 'partial');
   const warn = rule?.warn_at_percent ?? '80';
   const perTrade = rule?.risk_per_trade ? new Dec(rule.risk_per_trade) : null;
-  const tradesToday = trades.filter((t) => dayKey(t.openedAt, tz) === today).length;
+  const tradesToday = trades.filter((t) => t.status !== 'pending' && t.status !== 'cancelled' && dayKey(t.openedAt, tz) === today).length;
   return {
     balance, peak, todayNet, tradesToday,
     daily: gauge(Dec.max(todayNet.neg(), ZERO), rule?.daily_loss_limit, warn),

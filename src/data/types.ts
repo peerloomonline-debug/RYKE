@@ -1,5 +1,6 @@
 /** Database rows. NUMERIC columns are selected as text so no precision is lost in transit. */
 export type Direction = 'buy' | 'sell';
+export type TradeStatus = 'pending' | 'open' | 'partial' | 'closed' | 'cancelled';
 export type YesNoPartial = 'yes' | 'no' | 'partially';
 export interface Account {
   id: string; name: string; broker: string | null; account_type: 'live' | 'demo' | 'prop_challenge' | 'prop_funded';
@@ -29,7 +30,7 @@ export interface Trade {
   market_conditions: string | null; entry_reason: string | null; confirmation: string | null; plan_followed: YesNoPartial | null;
   emotion_before: string | null; confidence: number | null; impulsive: boolean | null; in_plan: boolean | null;
   unrealised_pnl: string | null; unrealised_at: string | null;
-  status: 'open' | 'partial' | 'closed'; remaining_quantity: string; closed_at: string | null;
+  order_type: 'market' | 'limit' | 'stop'; status: TradeStatus; remaining_quantity: string; closed_at: string | null;
   gross_pnl: string; total_fees: string; net_pnl: string;
 }
 export interface Tag { id: string; code: string; label: string }

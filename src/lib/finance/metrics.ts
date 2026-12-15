@@ -1,11 +1,11 @@
 import { D, Dec, ZERO, mean, percent, ratio, sum } from './money';
 import { DateRange, Period, dayKey, inRange, periodKey, weekdayIndex } from '../time';
-import { Dataset, SESSIONS } from '../../data/types';
+import { Dataset, SESSIONS, TradeStatus } from '../../data/types';
 
 export interface AClosure { at: Date; day: string; net: D; gross: D; fees: D; tradeId: string }
 export interface ATrade {
   id: string; accountId: string; symbol: string; category: string; strategy: string; session: string; direction: 'buy' | 'sell';
-  status: 'open' | 'partial' | 'closed'; openedAt: Date; closedAt: Date | null; closeDay: string | null; openDay: string;
+  status: TradeStatus; openedAt: Date; closedAt: Date | null; closeDay: string | null; openDay: string;
   net: D; gross: D; fees: D; plannedRisk: D | null; plannedRR: D | null; openRisk: D | null; unrealised: D | null;
   planFollowed: string | null; impulsive: boolean | null; inPlan: boolean | null; hasStop: boolean; exitUnjustified: boolean;
   tags: string[]; closures: AClosure[];
@@ -27,7 +27,7 @@ export function buildTrades(data: Dataset, tz: string): ATrade[] {
     }).sort((a, b) => a.at.getTime() - b.at.getTime());
     const qty = new Dec(t.quantity);
     const closedQty = sum((closures.get(t.id) ?? []).map((c) => new Dec(c.quantity)));
-    const status = closedQty.isZero() ? 'open' : closedQty.gte(qty) ? 'closed' : 'partial';
+    const status: TradeStatus = t.status === 'pending' || t.status === 'cancelled' ? t.status : closedQty.isZero() ? 'open' : closedQty.gte(qty) ? 'closed' : 'partial';
     const closedAt = status === 'closed' ? cs[cs.length - 1].at : null;
     const entry = new Dec(t.entry_price);
     const risk = t.planned_risk === null ? null : new Dec(t.planned_risk);
@@ -39,8 +39,8 @@ export function buildTrades(data: Dataset, tz: string): ATrade[] {
       net: sum(cs.map((c) => c.net)), gross: sum(cs.map((c) => c.gross)), fees: sum(cs.map((c) => c.fees)),
       plannedRisk: risk,
       plannedRR: t.stop_loss && t.take_profit ? ratio(new Dec(t.take_profit).minus(entry).abs(), entry.minus(t.stop_loss).abs()) : null,
-      openRisk: status === 'closed' || !risk ? null : risk.times(qty.minus(closedQty)).div(qty),
-      unrealised: status !== 'closed' && t.unrealised_pnl !== null ? new Dec(t.unrealised_pnl) : null,
+      openRisk: status !== 'open' && status !== 'partial' || !risk ? null : risk.times(qty.minus(closedQty)).div(qty),
+      unrealised: (status === 'open' || status === 'partial') && t.unrealised_pnl !== null ? new Dec(t.unrealised_pnl) : null,
       planFollowed: t.plan_followed, impulsive: t.impulsive, inPlan: t.in_plan, hasStop: t.stop_loss !== null,
       exitUnjustified: cs.some((c) => c.justified === false), tags: tags.get(t.id) ?? [], closures: cs,
     };
@@ -116,10 +116,11 @@ export function analyse({ trades, opening, range }: Scope) {
   const closures = all.filter((c) => inRange(c.day, range));
   const closed = trades.filter((t) => t.status === 'closed' && inRange(t.closeDay!, range));
   const curve = equityCurve(closures, periodOpening);
-  const open = trades.filter((t) => t.status !== 'closed');
+  const open = trades.filter((t) => t.status === 'open' || t.status === 'partial');
+  const pending = trades.filter((t) => t.status === 'pending');
   const marked = open.filter((t) => t.unrealised);
   return {
-    closed, open, closures, curve, opening: periodOpening,
+    closed, open, pending, closures, curve, opening: periodOpening,
     summary: summarise(closed),
     realisedNet: sum(closures.map((c) => c.net)), realisedGross: sum(closures.map((c) => c.gross)), fees: sum(closures.map((c) => c.fees)),
     balance: opening.plus(sum(all.map((c) => c.net))),

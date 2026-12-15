@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useStore } from '../data/store';
-import { fmtMoney, fmtNum, fmtPct, Dec, ZERO, sum } from '../lib/finance/money';
+import { fmtMoney, fmtNum, fmtPct, fmtPlain, Dec, ZERO, sum } from '../lib/finance/money';
 import { disciplineScore } from '../lib/finance/discipline';
 import { accountRisk } from '../lib/finance/risk';
 import { cumulativeSeries, equitySeries, byInstrument, periodSeries, riskDistribution } from '../lib/finance/series';
@@ -76,9 +76,14 @@ export default function Dashboard() {
             <ul className="rows">{a.open.map((t) => <li key={t.id}><Link to={`/trades/${t.id}`}><span><b>{t.symbol}</b><span className={`side-tag ${t.direction}`}>{t.direction.toUpperCase()}</span></span><small>since {fmtDay(t.openDay)}{t.status === 'partial' ? ' · partial' : ''}</small><b className={tone(t.unrealised)}>{t.unrealised ? money(t.unrealised) : 'Not valued'}</b></Link></li>)}</ul>
           )}
         </Card>
+        {a.pending.length > 0 && (
+          <Card title="Pending orders" aside={<Link to="/trades">Ledger</Link>}>
+            <ul className="rows">{a.pending.map((t) => { const raw = data.trades.find((x) => x.id === t.id)!; return <li key={t.id}><Link to={`/trades/${t.id}`}><span><b>{t.symbol}</b><span className={`side-tag ${t.direction}`}>{t.direction.toUpperCase()} {raw.order_type}</span></span><small>placed {fmtDay(t.openDay)}</small><b>@ {fmtPlain(raw.entry_price)}</b></Link></li>; })}</ul>
+          </Card>
+        )}
         <Card title="Recent trades" aside={<Link to="/trades">Ledger</Link>}>
           {!recent.length ? <Empty title="No trades yet" /> : (
-            <ul className="rows">{recent.map((t) => <li key={t.id}><Link to={`/trades/${t.id}`}><span><b>{t.symbol}</b><span className={`side-tag ${t.direction}`}>{t.direction.toUpperCase()}</span></span><small>{fmtDay(t.closeDay ?? t.openDay)} · {t.status}</small><b className={t.status === 'open' ? '' : tone(t.net)}>{t.status === 'open' ? '—' : money(t.net)}</b></Link></li>)}</ul>
+            <ul className="rows">{recent.map((t) => <li key={t.id}><Link to={`/trades/${t.id}`}><span><b>{t.symbol}</b><span className={`side-tag ${t.direction}`}>{t.direction.toUpperCase()}</span></span><small>{fmtDay(t.closeDay ?? t.openDay)} · {t.status}</small><b className={t.status === 'open' || t.status === 'pending' || t.status === 'cancelled' ? '' : tone(t.net)}>{t.status === 'open' || t.status === 'pending' || t.status === 'cancelled' ? '—' : money(t.net)}</b></Link></li>)}</ul>
           )}
         </Card>
       </div>

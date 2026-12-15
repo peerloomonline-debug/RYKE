@@ -134,7 +134,7 @@ function AccountForm({ account, onClose }: { account?: Account; onClose: () => v
           <Field label="Trading day time zone" error={errors.day_timezone}><input {...bind('day_timezone')} /></Field>
         </div>
         <Alert>{error}</Alert>
-        <div className="actions"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button className="primary" disabled={busy}>Save account</button></div>
+        <div className="actions"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button className="primary" disabled={busy} aria-busy={busy}>Save account</button></div>
       </form>
     </Modal>
   );
@@ -159,7 +159,7 @@ function SnapshotForm({ account, onClose }: { account: Account; onClose: () => v
         <Field label={`Balance shown by broker (${account.currency})`}><input inputMode="decimal" {...bind('balance')} /></Field>
         <Field label="Note"><input {...bind('note')} maxLength={500} /></Field>
         <Alert>{error}</Alert>
-        <div className="actions"><button className="primary" disabled={busy}>Record</button></div>
+        <div className="actions"><button className="primary" disabled={busy} aria-busy={busy}>Record</button></div>
       </form>
     </Modal>
   );

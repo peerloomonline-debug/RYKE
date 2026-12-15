@@ -46,7 +46,7 @@ function Profile() {
         <Field label="Theme"><select {...bind('theme')}><Options items={{ dark: 'Dark', light: 'Light' }} /></select></Field>
         <Field label="Sign out after inactivity (minutes)"><input inputMode="numeric" {...bind('idle')} /></Field>
         <Alert>{error}</Alert>{saved && <Alert kind="info">Saved.</Alert>}
-        <div className="actions"><button className="primary" disabled={busy}>Save</button></div>
+        <div className="actions"><button className="primary" disabled={busy} aria-busy={busy}>Save</button></div>
       </form>
     </Card>
   );
@@ -94,16 +94,16 @@ function Security() {
     <Card title="Security">
       <form onSubmit={change}>
         <Field label="New password" hint="At least 10 characters with letters and numbers."><input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
-        <div className="actions"><button className="ghost" disabled={busy || !password}>Change password</button></div>
+        <div className="actions"><button className="ghost" disabled={busy || !password} aria-busy={busy}>Change password</button></div>
       </form>
       <h3>Two-step verification</h3>
-      {factor && !enrol && <><p className="note">An authenticator app is required at sign-in.</p><button className="ghost" onClick={() => void disable()} disabled={busy}>Turn off</button></>}
-      {!factor && !enrol && <button className="ghost" onClick={() => void start()} disabled={busy}>Set up authenticator app</button>}
+      {factor && !enrol && <><p className="note">An authenticator app is required at sign-in.</p><button className="ghost" onClick={() => void disable()} disabled={busy} aria-busy={busy}>Turn off</button></>}
+      {!factor && !enrol && <button className="ghost" onClick={() => void start()} disabled={busy} aria-busy={busy}>Set up authenticator app</button>}
       {enrol && (
         <div className="enrol">
           <img src={enrol.qr} alt="QR code for your authenticator app" width={180} height={180} />
           <p className="note">Or enter this key manually: <code>{enrol.secret}</code></p>
-          <div className="row"><input aria-label="6-digit code" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} placeholder="6-digit code" /><button className="primary" onClick={() => void verify()} disabled={busy}>Confirm</button></div>
+          <div className="row"><input aria-label="6-digit code" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} placeholder="6-digit code" /><button className="primary" onClick={() => void verify()} disabled={busy} aria-busy={busy}>Confirm</button></div>
         </div>
       )}
       <Alert>{error}</Alert>{done && <Alert kind="info">{done}</Alert>}
@@ -161,7 +161,7 @@ function InstrumentForm({ id, onClose }: { id?: string; onClose: () => void }) {
         </div>
         <p className="note">Existing trades keep the risk and reward figures saved with them.</p>
         <Alert>{error}</Alert>
-        <div className="actions"><button className="primary" disabled={busy}>Save</button></div>
+        <div className="actions"><button className="primary" disabled={busy} aria-busy={busy}>Save</button></div>
       </form>
     </Modal>
   );
@@ -184,10 +184,10 @@ function Lists() {
   return (
     <Card title="Strategies & behaviour tags">
       <ul className="pills">{data.strategies.map((s) => <li key={s.id}>{s.name}<button aria-label={`Delete strategy ${s.name}`} onClick={() => void act(async () => { await run(supabase.from('strategies').delete().eq('id', s.id)); await reload(); })}>✕</button></li>)}</ul>
-      <form className="row" onSubmit={(e) => add(e, 'strategies', strategy, () => setStrategy(''))}><input aria-label="New strategy" placeholder="New strategy" value={strategy} onChange={(e) => setStrategy(e.target.value)} maxLength={80} /><button className="ghost" disabled={busy}>Add</button></form>
+      <form className="row" onSubmit={(e) => add(e, 'strategies', strategy, () => setStrategy(''))}><input aria-label="New strategy" placeholder="New strategy" value={strategy} onChange={(e) => setStrategy(e.target.value)} maxLength={80} /><button className="ghost" disabled={busy} aria-busy={busy}>Add</button></form>
       <h3>Behaviour tags</h3>
       <ul className="pills">{data.tags.map((t) => <li key={t.id}>{t.label}</li>)}</ul>
-      <form className="row" onSubmit={(e) => add(e, 'trade_tags', tag, () => setTag(''))}><input aria-label="New behaviour tag" placeholder="New tag" value={tag} onChange={(e) => setTag(e.target.value)} maxLength={60} /><button className="ghost" disabled={busy}>Add</button></form>
+      <form className="row" onSubmit={(e) => add(e, 'trade_tags', tag, () => setTag(''))}><input aria-label="New behaviour tag" placeholder="New tag" value={tag} onChange={(e) => setTag(e.target.value)} maxLength={60} /><button className="ghost" disabled={busy} aria-busy={busy}>Add</button></form>
       <Alert>{error}</Alert>
       <p className="note">A strategy used by a trade cannot be deleted.</p>
     </Card>
@@ -227,7 +227,7 @@ function Data() {
           <Field label="Type DELETE"><input value={word} onChange={(e) => setWord(e.target.value)} /></Field>
           <Field label="Your password"><input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
           <Alert>{error}</Alert>
-          <div className="actions"><button className="ghost" onClick={() => setConfirming(false)}>Keep my account</button><button className="danger" disabled={busy || word !== 'DELETE' || !password} onClick={() => void destroy()}>Delete everything</button></div>
+          <div className="actions"><button className="ghost" onClick={() => setConfirming(false)}>Keep my account</button><button className="danger" disabled={busy || word !== 'DELETE' || !password} aria-busy={busy} onClick={() => void destroy()}>Delete everything</button></div>
         </Modal>
       )}
     </Card>

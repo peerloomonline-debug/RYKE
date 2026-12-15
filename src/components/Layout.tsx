@@ -5,6 +5,7 @@ import { useIdleLogout } from '../auth/useIdleLogout';
 import { useStore } from '../data/store';
 import { run, supabase } from '../data/supabase';
 import { Legal, Wordmark } from './Brand';
+import { Alert } from './ui';
 
 const ICONS: Record<string, string> = {
   dashboard: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
@@ -23,7 +24,7 @@ const NAV = [
 ] as const;
 
 export function Layout({ children }: { children: ReactNode }) {
-  const { logout } = useAuth();
+  const { logout, flash, clearFlash } = useAuth();
   const { data, reload } = useStore();
   const [more, setMore] = useState(false);
   const { pathname } = useLocation();
@@ -49,7 +50,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <div className="side-foot"><span className="who">{data.profile.display_name || 'Trader'}</span>{foot}<Legal /></div>
       </aside>
       <header className="topbar"><Wordmark /></header>
-      <main id="main" key={pathname}>{children}</main>
+      <main id="main" key={pathname}>{flash && <div onClick={clearFlash}><Alert kind={flash.kind}>{flash.text} <button className="link" onClick={clearFlash}>Dismiss</button></Alert></div>}{children}</main>
       <nav className="tabbar" aria-label="Main (mobile)">
         {[NAV[0], NAV[1], NAV[2], NAV[3]].map(link)}
         <button aria-expanded={more} onClick={() => setMore(!more)}><Icon name="more" /><span>More</span></button>
