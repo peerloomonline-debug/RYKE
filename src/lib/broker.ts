@@ -2,12 +2,12 @@ import { useEffect, useRef } from 'react';
 import { supabase } from '../data/supabase';
 import { useStore } from '../data/store';
 
-export interface BrokerResult { ok: boolean; error?: string; imported?: number; failed?: number; skipped?: number; broker?: string | null; pending?: boolean }
+export interface BrokerResult { ok: boolean; error?: string; imported?: number; failed?: number; skipped?: number; broker?: string | null; pending?: boolean; network?: boolean }
 
 /** The investor password is sent once over TLS to the broker function and is never kept in state, storage or the database. */
 export async function brokerCall(action: 'connect' | 'sync' | 'disconnect', accountId: string, extra: Record<string, string> = {}): Promise<BrokerResult> {
   const { data, error } = await supabase.functions.invoke('broker', { body: { action, account_id: accountId, ...extra } });
-  if (error) return { ok: false, error: 'Could not reach the broker service. Please try again.' };
+  if (error) return { ok: false, network: true, error: 'Could not reach the broker service. Please try again.' };
   return data as BrokerResult;
 }
 

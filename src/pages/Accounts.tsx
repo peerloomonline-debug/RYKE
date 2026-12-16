@@ -218,7 +218,12 @@ function ConnectBroker({ account, onClose }: { account: Account; onClose: () => 
     const ok = await act(async () => {
       const r = await brokerCall('connect', account.id, { login: v.login.trim(), password: v.password, server: v.server.trim() });
       set('password', ''); // never keep the password around once it has been sent
-      if (!r.ok) throw new Error(r.error ?? 'Could not connect.');
+      if (!r.ok) {
+        // Setting up can take about a minute, long enough for a phone or office network to drop the request even though
+        // the server carried on. Check whether the connection was in fact created before reporting a failure.
+        const started = r.network && (await supabase.from('broker_connections').select('id').eq('account_id', account.id)).data?.length;
+        if (!started) throw new Error(r.error ?? 'Could not connect.');
+      }
       void brokerCall('sync', account.id).then(() => reload());
       await reload();
     });
