@@ -14,6 +14,7 @@ const COLUMNS: Record<string, [columns: string, order: string]> = {
   trade_tags: ['id,code,label', 'id'],
   trade_tag_assignments: ['trade_id,tag_id', 'trade_id'],
   journal_entries: ['id,entry_type,title,body,entry_date,trade_id', 'id'],
+  broker_connections: [`id,account_id,login_hint,server,status,last_error,last_synced_at,imported_trades,${money('balance', 'equity')}`, 'id'],
   trading_goals: ['id,title,details,target_date,status', 'id'],
 };
 
@@ -31,11 +32,11 @@ async function all<T>(table: string): Promise<T[]> {
 }
 
 export async function loadDataset(userId: string): Promise<Dataset> {
-  const [profile, prefs, accounts, rules, snapshots, instruments, specs, strategies, trades, closures, tags, assignments, journal, goals] = await Promise.all([
+  const [profile, prefs, accounts, rules, snapshots, instruments, specs, strategies, trades, closures, tags, assignments, journal, goals, brokers] = await Promise.all([
     run(supabase.from('profiles').select('id,display_name,timezone').eq('id', userId).single()),
     run(supabase.from('user_preferences').select('user_id,theme,idle_timeout_minutes').eq('user_id', userId).single()),
     all('trading_accounts'), all('risk_rules'), all('account_snapshots'), all('instruments'), all('instrument_specifications'), all('strategies'),
-    all('trades'), all('trade_closures'), all('trade_tags'), all('trade_tag_assignments'), all('journal_entries'), all('trading_goals'),
+    all('trades'), all('trade_closures'), all('trade_tags'), all('trade_tag_assignments'), all('journal_entries'), all('trading_goals'), all('broker_connections'),
   ]);
-  return { profile, prefs, accounts, rules, snapshots, instruments, specs, strategies, trades, closures, tags, assignments, journal, goals } as Dataset;
+  return { profile, prefs, accounts, rules, snapshots, instruments, specs, strategies, trades, closures, tags, assignments, journal, goals, brokers } as Dataset;
 }

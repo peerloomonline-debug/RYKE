@@ -1,7 +1,9 @@
 import { FormEvent, useState } from 'react';
 import { useStore } from '../data/store';
 import { run, supabase } from '../data/supabase';
-import { Account } from '../data/types';
+import { Account, BrokerConn } from '../data/types';
+import { brokerCall } from '../lib/broker';
+import { fmtDateTime } from '../lib/time';
 import { D, Dec, fmtMoney, parseDec, sum } from '../lib/finance/money';
 import { Gauge, accountRisk } from '../lib/finance/risk';
 import { isValidTimeZone } from '../lib/time';
@@ -25,6 +27,7 @@ export default function Accounts() {
   const [editing, setEditing] = useState<Account | 'new' | null>(null);
   const [snapshot, setSnapshot] = useState<Account | null>(null);
   const [deleting, setDeleting] = useState<Account | null>(null);
+  const [linking, setLinking] = useState<Account | null>(null);
   const { error, act } = useAction();
   const now = new Date();
   return (
@@ -54,6 +57,7 @@ export default function Accounts() {
               {r.daily.remaining && r.openRisk.gt(r.daily.remaining) && <Alert kind="warn">Open risk exceeds what remains of today's loss allowance.</Alert>}
               {latest && <p className="note">Broker-reported {money(new Dec(latest.balance))} on {latest.taken_at.slice(0, 10)}; difference from calculated: {money(new Dec(latest.balance).minus(sum([r.balance])))}.</p>}
               {acc.notes && <p className="prose">{acc.notes}</p>}
+              <BrokerStatus acc={acc} conn={data.brokers.find((b) => b.account_id === acc.id)} onLink={() => setLinking(acc)} />
               <div className="row">
                 <button className="ghost" onClick={() => setEditing(acc)}>Edit & risk rules</button>
                 <button className="ghost" onClick={() => setSnapshot(acc)}>Record broker balance</button>
@@ -66,6 +70,7 @@ export default function Accounts() {
         })}
       </div>
       {editing && <AccountForm account={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
+      {linking && <ConnectBroker account={linking} onClose={() => setLinking(null)} />}
       {snapshot && <SnapshotForm account={snapshot} onClose={() => setSnapshot(null)} />}
       {deleting && <Confirm title="Delete account?" message={`${deleting.name} has no trades. It and its risk rules will be removed.`} action="Delete"
         onConfirm={() => void act(async () => { await run(supabase.from('trading_accounts').delete().eq('id', deleting.id)); await reload(); })} onClose={() => setDeleting(null)} />}
@@ -160,6 +165,78 @@ function SnapshotForm({ account, onClose }: { account: Account; onClose: () => v
         <Field label="Note"><input {...bind('note')} maxLength={500} /></Field>
         <Alert>{error}</Alert>
         <div className="actions"><button className="primary" disabled={busy} aria-busy={busy}>Record</button></div>
+      </form>
+    </Modal>
+  );
+}
+
+function BrokerStatus({ acc, conn, onLink }: { acc: Account; conn?: BrokerConn; onLink: () => void }) {
+  const { reload, tz } = useStore();
+  const { busy, error, act } = useAction();
+  const [confirm, setConfirm] = useState(false);
+  const [note, setNote] = useState('');
+  if (!conn) return <div className="broker"><div><b>Live broker feed</b><small>Read your MT5 account automatically with a read-only investor password.</small></div><button className="ghost" onClick={onLink}>Connect broker</button></div>;
+  const money = (v: string | null) => (v ? fmtMoney(new Dec(v), acc.currency) : '—');
+  return (
+    <div className="broker on">
+      <div>
+        <b><span className={`dot ${conn.status}`} /> MT5 {conn.login_hint ?? ''} · {conn.server}</b>
+        <small>{conn.status === 'error' ? conn.last_error ?? 'Connection problem.' : conn.last_synced_at ? `Synced ${fmtDateTime(conn.last_synced_at, tz)}` : 'Waiting for the first sync…'} · Balance {money(conn.balance)} · Equity {money(conn.equity)}</small>
+        {note && <small>{note}</small>}
+        <Alert>{error}</Alert>
+      </div>
+      <div className="row">
+        <button className="ghost" disabled={busy} aria-busy={busy} onClick={() => void act(async () => {
+          const r = await brokerCall('sync', acc.id);
+          if (!r.ok) throw new Error(r.error ?? 'Sync failed.');
+          setNote(`${r.imported ?? 0} new record(s) imported${r.failed ? `, ${r.failed} could not be saved` : ''}.`);
+          await reload();
+        })}>Sync now</button>
+        <button className="link danger-text" onClick={() => setConfirm(true)}>Disconnect</button>
+      </div>
+      {confirm && <Confirm title="Disconnect broker?" message="The live feed stops and the stored connection is removed. Trades already imported stay in your journal." action="Disconnect"
+        onConfirm={() => void act(async () => { const r = await brokerCall('disconnect', acc.id); if (!r.ok) throw new Error(r.error ?? 'Could not disconnect.'); await reload(); })} onClose={() => setConfirm(false)} />}
+    </div>
+  );
+}
+
+function ConnectBroker({ account, onClose }: { account: Account; onClose: () => void }) {
+  const { reload } = useStore();
+  const { values: v, bind, set } = useForm<Record<string, string>>({ login: '', password: '', server: '' });
+  const [agree, setAgree] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const { busy, error, act } = useAction();
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const f: Record<string, string> = {};
+    if (!/^\d{4,12}$/.test(v.login.trim())) f.login = 'Your MT5 login is a number.';
+    if (v.password.length < 4) f.password = 'Enter the investor password.';
+    if (!v.server.trim()) f.server = 'For example Exness-MT5Real2.';
+    if (!agree) f.agree = 'Please confirm to continue.';
+    setErrors(f);
+    if (Object.keys(f).length) return;
+    const ok = await act(async () => {
+      const r = await brokerCall('connect', account.id, { login: v.login.trim(), password: v.password, server: v.server.trim() });
+      set('password', ''); // never keep the password around once it has been sent
+      if (!r.ok) throw new Error(r.error ?? 'Could not connect.');
+      void brokerCall('sync', account.id).then(() => reload());
+      await reload();
+    });
+    if (ok) onClose();
+  }
+  return (
+    <Modal title={`Connect broker · ${account.name}`} onClose={onClose}>
+      <form onSubmit={submit} noValidate autoComplete="off">
+        <p className="note">Use the <b>investor (read-only)</b> password, never your trading password. It can view the account but cannot place, change or close trades. RYKE refuses a password that allows trading.</p>
+        <div className="grid-form">
+          <Field label="MT5 login" error={errors.login}><input inputMode="numeric" autoComplete="off" {...bind('login')} /></Field>
+          <Field label="Investor password" error={errors.password}><input type="password" autoComplete="new-password" {...bind('password')} /></Field>
+          <Field label="Server" error={errors.server} hint="Shown on the MT5 login screen." wide><input autoComplete="off" placeholder="Exness-MT5Real2" {...bind('server')} /></Field>
+        </div>
+        <label className="check"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /> I understand the password is passed to MetaApi, a third-party service that reads my account for RYKE, and is not stored by RYKE.</label>
+        {errors.agree && <small className="err">{errors.agree}</small>}
+        <Alert>{error}</Alert>
+        <div className="actions"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button className="primary" disabled={busy} aria-busy={busy}>{busy ? 'Connecting… this can take up to 40 seconds' : 'Connect'}</button></div>
       </form>
     </Modal>
   );

@@ -47,7 +47,19 @@ Branded templates live in `supabase/templates/`. They are not applied automatica
 A trade can be a market position or a pending limit/stop order (buy limit, sell limit, buy stop, sell stop). Pending orders stay out of all statistics until marked as filled on the trade page; they can also be cancelled. Migration `0004_pending_orders.sql`.
 
 ## Dev preview
-`npm run dev` then open `/?preview=farewell` to watch the logout animation (stripped from production builds).
+`npm run dev` then open `/?preview=farewell` to watch the sign-out screen (stripped from production builds).
 
 ## Deployment
 Production: https://ryke.vercel.app (Vercel project `ryke`, deploys on every push to `main`). It needs `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` only; never put a secret key in a `VITE_` variable.
+
+## Live broker feed (MetaTrader 5, read-only)
+
+Accounts → **Connect broker**. Each user enters their MT5 login, **investor (read-only) password** and server. The `broker` edge function
+(`supabase/functions/broker`) passes them once to [MetaApi](https://metaapi.cloud), which reads the account; RYKE then imports open positions,
+pending limit/stop orders and closed deals (about a year on the first sync, then incrementally every minute while the app is open).
+
+- The password is never stored by RYKE (no column exists for it). A password that allows trading is detected and refused.
+- `broker_connections` is readable by its owner and writable only by the function (service role). Imported trades and closures are written with the user's own JWT, so RLS and audit triggers apply.
+- Imported rows carry `external_source='mt5'` and `external_id`, so syncing is idempotent. Your own stop, target and notes are never overwritten.
+- Setup: create a MetaApi token, then set it as the function secret `METAAPI_TOKEN` (Supabase → Edge Functions → Secrets). Until it is set the screen reports that sync is not switched on.
+- MetaApi is a third party and has its own plan limits. Mapping logic is unit-tested (`tests/mt5.test.ts`); the live connection has not been exercised end to end.

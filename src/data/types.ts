@@ -41,10 +41,12 @@ export interface AuditRow { id: number; entity: string; action: string; old_data
 export interface Profile { id: string; display_name: string | null; timezone: string }
 export interface Prefs { user_id: string; theme: 'dark' | 'light'; idle_timeout_minutes: number }
 
+export interface BrokerConn { id: string; account_id: string; login_hint: string | null; server: string; status: 'pending' | 'connected' | 'error'; last_error: string | null; last_synced_at: string | null; balance: string | null; equity: string | null; imported_trades: number }
+
 export interface Dataset {
   profile: Profile; prefs: Prefs; accounts: Account[]; rules: RiskRule[]; snapshots: Snapshot[]; instruments: Instrument[];
   specs: Spec[]; strategies: Strategy[]; trades: Trade[]; closures: Closure[]; tags: Tag[]; assignments: TagAssignment[];
-  journal: JournalEntry[]; goals: Goal[];
+  journal: JournalEntry[]; goals: Goal[]; brokers: BrokerConn[];
 }
 
 export const EMOTIONS = ['calm', 'focused', 'confident', 'neutral', 'hesitant', 'anxious', 'fearful', 'excited', 'greedy', 'frustrated', 'relieved', 'regretful'];

@@ -6,6 +6,7 @@ import { useStore } from '../data/store';
 import { run, supabase } from '../data/supabase';
 import { Legal, Wordmark } from './Brand';
 import { Alert } from './ui';
+import { useBrokerSync } from '../lib/broker';
 
 const ICONS: Record<string, string> = {
   dashboard: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
@@ -26,6 +27,7 @@ const NAV = [
 export function Layout({ children }: { children: ReactNode }) {
   const { logout, flash, clearFlash } = useAuth();
   const { data, reload } = useStore();
+  useBrokerSync();
   const [more, setMore] = useState(false);
   const { pathname } = useLocation();
   useIdleLogout(data.prefs.idle_timeout_minutes, logout);

@@ -20,7 +20,7 @@ function fixture(n: number): Dataset {
   return { profile: { id: 'u', display_name: 'T', timezone: 'UTC' }, prefs: { user_id: 'u', theme: 'dark', idle_timeout_minutes: 30 },
     accounts: [{ id: 'a', name: 'Main', broker: 'Broker', account_type: 'live', currency: 'USD', starting_balance: '10000', account_size: null, notes: null, archived: false }],
     rules: [], snapshots: [], instruments: [{ id: 'i1', symbol: 'XAUUSD', category: 'metal' }, { id: 'i2', symbol: 'EURUSD', category: 'forex' }], specs: [],
-    strategies: [{ id: 's1', name: 'Retest', description: null }], trades, closures, tags: [], assignments: [], journal: [], goals: [] };
+    strategies: [{ id: 's1', name: 'Retest', description: null }], trades, closures, tags: [], assignments: [], journal: [], goals: [], brokers: [] };
 }
 describe('pdf', () => {
   it('sanitises unsupported glyphs', () => expect(pdfText('a→b ≤ 1 日')).toBe('a->b <= 1 ?'));
