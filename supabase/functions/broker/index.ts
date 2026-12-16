@@ -18,8 +18,8 @@ const fail = (error: string, status = 200) => reply({ ok: false, error }, status
 
 // deno-lint-ignore-file no-explicit-any
 const token = () => Deno.env.get('METAAPI_TOKEN') ?? '';
-async function meta(url: string, init: RequestInit = {}) {
-  const res = await fetch(url, { ...init, signal: AbortSignal.timeout(20_000), headers: { 'auth-token': token(), 'Content-Type': 'application/json', ...(init.headers ?? {}) } });
+async function meta(url: string, init: RequestInit = {}, timeoutMs = 20_000) {
+  const res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs), headers: { 'auth-token': token(), 'Content-Type': 'application/json', ...(init.headers ?? {}) } });
   const text = await res.text();
   let json: any = null; try { json = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
   return { ok: res.ok, status: res.status, json, text };
@@ -63,16 +63,21 @@ async function connect(body: any, admin: any, userId: string, accountId: string)
   const { data: existing } = await admin.from('broker_connections').select('id').eq('account_id', accountId).maybeSingle();
   if (existing) return fail('This account is already connected. Disconnect it first to change the details.');
 
-  const created = await meta(`${PROVISIONING}/users/current/accounts`, {
-    method: 'POST', headers: { 'transaction-id': crypto.randomUUID().replace(/-/g, '') },
-    body: JSON.stringify({ login, password, server, name: `RYKE ${login}`, platform: 'mt5', magic: 0 }),
-  });
+  // MetaApi checks the broker server while it creates the account, which can take a minute. Retrying with the same
+  // transaction-id is idempotent: a 202 means "still working, ask again".
+  const txn = crypto.randomUUID().replace(/-/g, '');
+  const payload = JSON.stringify({ login, password, server, name: `RYKE ${login}`, platform: 'mt5', magic: 0 });
+  let created = await meta(`${PROVISIONING}/users/current/accounts`, { method: 'POST', headers: { 'transaction-id': txn }, body: payload }, 50_000);
+  for (let i = 0; i < 1 && created.status === 202; i++) {
+    await new Promise((r) => setTimeout(r, Math.min(15, Number(created.json?.retryAfter) || 5) * 1000));
+    created = await meta(`${PROVISIONING}/users/current/accounts`, { method: 'POST', headers: { 'transaction-id': txn }, body: payload }, 30_000);
+  }
   if (!created.ok || !created.json?.id) {
     const msg = String(created.json?.message ?? '');
     if (created.status === 401 || created.status === 403) return fail('The broker service rejected our credentials. Please contact support.');
     if (/limit|quota|subscription|paid/i.test(msg)) return fail('The broker-service plan has reached its account limit.');
     if (/password|auth|login|server/i.test(msg)) return fail('MetaTrader rejected those details. Check the login, the investor password and the server name.');
-    return fail('Could not start the connection. Check the details and try again.');
+    return fail(`Could not start the connection${created.status === 202 ? ' yet. MetaApi is still checking the server; try again in a minute' : ''} (code ${created.status}).${msg ? ' ' + msg.slice(0, 160) : ''}`);
   }
   const providerId: string = created.json.id;
   const cleanup = () => meta(`${PROVISIONING}/users/current/accounts/${providerId}`, { method: 'DELETE' }).catch(() => null);
