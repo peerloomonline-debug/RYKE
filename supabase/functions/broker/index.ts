@@ -15,11 +15,11 @@ const PROVISIONING = 'https://mt-provisioning-api-v1.agiliumtrade.agiliumtrade.a
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 const fail = (error: string, status = 200) => reply({ ok: false, error }, status);
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// deno-lint-ignore-file no-explicit-any
 const token = () => Deno.env.get('METAAPI_TOKEN') ?? '';
 async function meta(url: string, init: RequestInit = {}) {
-  const res = await fetch(url, { ...init, headers: { 'auth-token': token(), 'Content-Type': 'application/json', ...(init.headers ?? {}) } });
+  const res = await fetch(url, { ...init, signal: AbortSignal.timeout(20_000), headers: { 'auth-token': token(), 'Content-Type': 'application/json', ...(init.headers ?? {}) } });
   const text = await res.text();
   let json: any = null; try { json = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
   return { ok: res.ok, status: res.status, json, text };
@@ -78,33 +78,22 @@ async function connect(body: any, admin: any, userId: string, accountId: string)
   const cleanup = () => meta(`${PROVISIONING}/users/current/accounts/${providerId}`, { method: 'DELETE' }).catch(() => null);
   await meta(`${PROVISIONING}/users/current/accounts/${providerId}/deploy`, { method: 'POST' });
 
-  let region = 'new-york', info: any = null;
-  for (let i = 0; i < 16 && !info; i++) {
-    await sleep(2500);
-    const acc = await meta(`${PROVISIONING}/users/current/accounts/${providerId}`);
-    if (acc.json?.region) region = acc.json.region;
-    if (acc.json?.state === 'DEPLOYED') {
-      const r = await meta(`${client(region)}/${providerId}/account-information`);
-      if (r.ok && r.json?.login) info = r.json;
-    }
-  }
-  if (!info) { await cleanup(); return fail('Could not sign in to MetaTrader. Check the login, the investor password and the server name.'); }
-  // Only a read-only (investor) password is acceptable. A trading password would let this service place orders.
-  if (info.tradeAllowed === true) { await cleanup(); return fail('That looks like your trading password. Use the INVESTOR (read-only) password instead.'); }
-
   const { error } = await admin.from('broker_connections').insert({
     user_id: userId, account_id: accountId, provider: 'metaapi', platform: 'mt5', login_hint: `•••${login.slice(-3)}`, server,
-    provider_account_id: providerId, region, status: 'connected', balance: info.balance ?? null, equity: info.equity ?? null,
+    provider_account_id: providerId, region: 'new-york', status: 'pending',
   });
   if (error) { await cleanup(); return fail('Could not save the connection.'); }
-  return reply({ ok: true, broker: info.broker ?? null, currency: info.currency ?? null });
+  // MetaApi needs a little while to deploy and log in; sync() finishes the job on its next calls.
+  return reply({ ok: true, pending: true });
 }
 
 async function disconnect(admin: any, userId: string, accountId: string) {
   const { data: c } = await admin.from('broker_connections').select('id,provider_account_id').eq('account_id', accountId).eq('user_id', userId).maybeSingle();
   if (!c) return reply({ ok: true });
-  const del = await meta(`${PROVISIONING}/users/current/accounts/${c.provider_account_id}`, { method: 'DELETE' });
-  if (!del.ok && del.status !== 404) return fail('Could not remove the connection at the broker service. Please try again.');
+  if (c.provider_account_id) {
+    const del = await meta(`${PROVISIONING}/users/current/accounts/${c.provider_account_id}`, { method: 'DELETE' });
+    if (!del.ok && del.status !== 404) return fail('Could not remove the connection at the broker service. Please try again.');
+  }
   await admin.from('broker_connections').delete().eq('id', c.id).eq('user_id', userId);
   return reply({ ok: true });
 }
@@ -112,12 +101,34 @@ async function disconnect(admin: any, userId: string, accountId: string) {
 async function sync(db: any, admin: any, userId: string, accountId: string) {
   const { data: c } = await admin.from('broker_connections').select('*').eq('account_id', accountId).eq('user_id', userId).maybeSingle();
   if (!c) return fail('This account is not connected to a broker.');
-  const base = `${client(c.region)}/${c.provider_account_id}`;
   const note = (patch: Record<string, unknown>) => admin.from('broker_connections').update(patch).eq('id', c.id);
+  if (!c.provider_account_id) return fail(c.last_error ?? 'This connection needs to be set up again.');
+  const refuse = async (msg: string) => {
+    await meta(`${PROVISIONING}/users/current/accounts/${c.provider_account_id}`, { method: 'DELETE' }).catch(() => null);
+    await note({ status: 'error', last_error: msg, provider_account_id: '' });
+    return fail(msg);
+  };
+
+  if (c.status === 'pending') {
+    const acc = await meta(`${PROVISIONING}/users/current/accounts/${c.provider_account_id}`);
+    const region = acc.json?.region ?? c.region;
+    const state = String(acc.json?.state ?? '');
+    const ageMin = (Date.now() - new Date(c.created_at).getTime()) / 60000;
+    const info0 = state === 'DEPLOYED' ? await meta(`${client(region)}/${c.provider_account_id}/account-information`) : null;
+    if (!info0?.ok || !info0.json?.login) {
+      if (ageMin > 8 || /FAIL|ERROR/i.test(state)) return await refuse(`Could not sign in to MetaTrader (${state || 'no response'}). Check the login, the investor password and the server name, then connect again.`);
+      return reply({ ok: true, pending: true, state });
+    }
+    // Only a read-only (investor) password is acceptable. A trading password would let this service place orders.
+    if (info0.json.tradeAllowed === true) return await refuse('That looks like your trading password. Disconnect and connect again with the INVESTOR (read-only) password.');
+    await note({ status: 'connected', region, last_error: null, balance: info0.json.balance ?? null, equity: info0.json.equity ?? null });
+    c.region = region; c.status = 'connected';
+  }
+  const base = `${client(c.region)}/${c.provider_account_id}`;
 
   const [info, pos, ord] = await Promise.all([meta(`${base}/account-information`), meta(`${base}/positions`), meta(`${base}/orders`)]);
   if (!info.ok || !pos.ok || !ord.ok) {
-    await note({ status: 'error', last_error: 'The broker connection is not responding right now.' });
+    await note({ last_error: 'The broker connection is not responding right now.' });
     return fail('The broker connection is not responding right now. It will retry automatically.');
   }
   // Fetch history: a year on the first run, then a week of overlap so late-arriving deals are never missed.
@@ -125,7 +136,7 @@ async function sync(db: any, admin: any, userId: string, accountId: string) {
   const deals: MtDeal[] = [];
   for (let offset = 0; offset < 20000; offset += 1000) {
     const r = await meta(`${base}/history-deals/time/${encodeURIComponent(start.toISOString())}/${encodeURIComponent(end.toISOString())}?offset=${offset}&limit=1000`);
-    if (!r.ok) { await note({ status: 'error', last_error: 'Could not read the deal history.' }); return fail('Could not read the deal history. It will retry automatically.'); }
+    if (!r.ok) { await note({ last_error: 'Could not read the deal history.' }); return fail('Could not read the deal history. It will retry automatically.'); }
     const page: MtDeal[] = Array.isArray(r.json) ? r.json : (r.json?.historyDeals ?? []);
     deals.push(...page);
     if (page.length < 1000) break;

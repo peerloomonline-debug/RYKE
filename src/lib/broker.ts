@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { supabase } from '../data/supabase';
 import { useStore } from '../data/store';
 
-export interface BrokerResult { ok: boolean; error?: string; imported?: number; failed?: number; skipped?: number; broker?: string | null }
+export interface BrokerResult { ok: boolean; error?: string; imported?: number; failed?: number; skipped?: number; broker?: string | null; pending?: boolean }
 
 /** The investor password is sent once over TLS to the broker function and is never kept in state, storage or the database. */
 export async function brokerCall(action: 'connect' | 'sync' | 'disconnect', accountId: string, extra: Record<string, string> = {}): Promise<BrokerResult> {
@@ -14,7 +14,8 @@ export async function brokerCall(action: 'connect' | 'sync' | 'disconnect', acco
 /** While the app is open and visible, reads each connected broker account every minute. */
 export function useBrokerSync(intervalMs = 60_000) {
   const { data, reload } = useStore();
-  const ids = data.brokers.filter((b) => b.status !== 'pending').map((b) => b.account_id).join(',');
+  const ids = data.brokers.filter((b) => b.status !== 'error').map((b) => b.account_id).join(',');
+  const every = data.brokers.some((b) => b.status === 'pending') ? 8_000 : intervalMs;
   const busy = useRef(false);
   useEffect(() => {
     if (!ids) return;
@@ -27,9 +28,9 @@ export function useBrokerSync(intervalMs = 60_000) {
       } finally { busy.current = false; }
     };
     void tick();
-    const t = setInterval(() => void tick(), intervalMs);
+    const t = setInterval(() => void tick(), every);
     const vis = () => { if (!document.hidden) void tick(); };
     document.addEventListener('visibilitychange', vis);
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', vis); };
-  }, [ids, intervalMs, reload]);
+  }, [ids, every, reload]);
 }

@@ -180,8 +180,8 @@ function BrokerStatus({ acc, conn, onLink }: { acc: Account; conn?: BrokerConn; 
   return (
     <div className="broker on">
       <div>
-        <b><span className={`dot ${conn.status}`} /> MT5 {conn.login_hint ?? ''} · {conn.server}</b>
-        <small>{conn.status === 'error' ? conn.last_error ?? 'Connection problem.' : conn.last_synced_at ? `Synced ${fmtDateTime(conn.last_synced_at, tz)}` : 'Waiting for the first sync…'} · Balance {money(conn.balance)} · Equity {money(conn.equity)}</small>
+        <b><span className={`dot ${conn.status === 'connected' && conn.last_error ? 'error' : conn.status}`} /> MT5 {conn.login_hint ?? ''} · {conn.server}</b>
+        <small>{conn.status === 'pending' ? 'Connecting to MetaTrader… this can take a minute or two.' : conn.last_error ? conn.last_error : conn.last_synced_at ? `Synced ${fmtDateTime(conn.last_synced_at, tz)}` : 'Waiting for the first sync…'} · Balance {money(conn.balance)} · Equity {money(conn.equity)}</small>
         {note && <small>{note}</small>}
         <Alert>{error}</Alert>
       </div>
@@ -236,7 +236,7 @@ function ConnectBroker({ account, onClose }: { account: Account; onClose: () => 
         <label className="check"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /> I understand the password is passed to MetaApi, a third-party service that reads my account for RYKE, and is not stored by RYKE.</label>
         {errors.agree && <small className="err">{errors.agree}</small>}
         <Alert>{error}</Alert>
-        <div className="actions"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button className="primary" disabled={busy} aria-busy={busy}>{busy ? 'Connecting… this can take up to 40 seconds' : 'Connect'}</button></div>
+        <div className="actions"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button className="primary" disabled={busy} aria-busy={busy}>{busy ? 'Starting…' : 'Connect'}</button></div>
       </form>
     </Modal>
   );
