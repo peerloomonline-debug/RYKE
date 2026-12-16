@@ -119,10 +119,13 @@ async function sync(db: any, admin: any, userId: string, accountId: string) {
     const region = acc.json?.region ?? c.region;
     const state = String(acc.json?.state ?? '');
     const ageMin = (Date.now() - new Date(c.created_at).getTime()) / 60000;
+    // The account is created undeployed. If the start request at connect time was lost, start it now.
+    let deployStatus: number | null = null;
+    if (/^UNDEPLOY/.test(state)) deployStatus = (await meta(`${PROVISIONING}/users/current/accounts/${c.provider_account_id}/deploy`, { method: 'POST' })).status;
     const info0 = state === 'DEPLOYED' ? await meta(`${client(region)}/${c.provider_account_id}/account-information`) : null;
     if (!info0?.ok || !info0.json?.login) {
-      if (ageMin > 8 || /FAIL|ERROR/i.test(state)) return await refuse(`Could not sign in to MetaTrader (${state || 'no response'}). Check the login, the investor password and the server name, then connect again.`);
-      return reply({ ok: true, pending: true, state });
+      if (ageMin > 12 || /FAIL|ERROR/i.test(state)) return await refuse(`Could not sign in to MetaTrader (${state || 'no response'}). Check the login, the investor password and the server name, then connect again.`);
+      return reply({ ok: true, pending: true, state, deployStatus });
     }
     // Only a read-only (investor) password is acceptable. A trading password would let this service place orders.
     if (info0.json.tradeAllowed === true) return await refuse('That looks like your trading password. Disconnect and connect again with the INVESTOR (read-only) password.');
