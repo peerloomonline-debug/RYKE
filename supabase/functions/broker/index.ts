@@ -74,7 +74,7 @@ async function connect(body: any, admin: any, userId: string, accountId: string)
   }
   if (!created.ok || !created.json?.id) {
     const msg = String(created.json?.message ?? '');
-    if (created.status === 401 || created.status === 403) return fail('The broker service rejected our credentials. Please contact support.');
+    if (created.status === 401 || created.status === 403) return fail(`MetaApi refused the token (code ${created.status})${msg ? `: ${msg.slice(0, 200)}` : ''}. Check that METAAPI_TOKEN is the full token and that it allows account management.`);
     if (/limit|quota|subscription|paid/i.test(msg)) return fail('The broker-service plan has reached its account limit.');
     if (/password|auth|login|server/i.test(msg)) return fail('MetaTrader rejected those details. Check the login, the investor password and the server name.');
     return fail(`Could not start the connection${created.status === 202 ? ' yet. MetaApi is still checking the server; try again in a minute' : ''} (code ${created.status}).${msg ? ' ' + msg.slice(0, 160) : ''}`);
