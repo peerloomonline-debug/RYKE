@@ -20,7 +20,7 @@ const ICONS: Record<string, string> = {
 const Icon = ({ name }: { name: string }) => <svg viewBox="0 0 24 24" aria-hidden><path d={ICONS[name]} /></svg>;
 const NAV = [
   ['/', 'dashboard', 'Dashboard'], ['/open', 'open', 'Open trade'], ['/close', 'close', 'Close trade'], ['/trades', 'trades', 'Trade ledger'],
-  ['/analytics', 'analytics', 'Analytics'], ['/psychology', 'psychology', 'Psychology'], ['/accounts', 'accounts', 'Accounts & risk'],
+  ['/analytics', 'analytics', 'Analytics'], ['/win-rate', 'analytics', 'Win rate calculator'], ['/psychology', 'psychology', 'Psychology'], ['/accounts', 'accounts', 'Accounts & risk'],
   ['/journal', 'journal', 'Journal'], ['/reports', 'reports', 'Reports'], ['/settings', 'settings', 'Settings'],
 ] as const;
 

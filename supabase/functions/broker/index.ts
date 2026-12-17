@@ -66,7 +66,8 @@ async function connect(body: any, admin: any, userId: string, accountId: string)
   // MetaApi checks the broker server while it creates the account, which can take a minute. Retrying with the same
   // transaction-id is idempotent: a 202 means "still working, ask again".
   const txn = crypto.randomUUID().replace(/-/g, '');
-  const payload = JSON.stringify({ login, password, server, name: `RYKE ${login}`, platform: 'mt5', magic: 0 });
+  // 'regular' reliability is the free tier; MetaApi defaults to 'high', which needs a topped-up balance.
+  const payload = JSON.stringify({ login, password, server, name: `RYKE ${login}`, platform: 'mt5', magic: 0, reliability: 'regular' });
   let created = await meta(`${PROVISIONING}/users/current/accounts`, { method: 'POST', headers: { 'transaction-id': txn }, body: payload }, 50_000);
   for (let i = 0; i < 1 && created.status === 202; i++) {
     await new Promise((r) => setTimeout(r, Math.min(15, Number(created.json?.retryAfter) || 5) * 1000));
@@ -74,7 +75,7 @@ async function connect(body: any, admin: any, userId: string, accountId: string)
   }
   if (!created.ok || !created.json?.id) {
     const msg = String(created.json?.message ?? '');
-    if (created.status === 401 || created.status === 403) return fail(`MetaApi refused the token (code ${created.status})${msg ? `: ${msg.slice(0, 200)}` : ''}. Check that METAAPI_TOKEN is the full token and that it allows account management.`);
+    if (created.status === 401 || created.status === 403) return fail(`MetaApi refused the request (code ${created.status})${msg ? `: ${msg.slice(0, 200)}` : ''}.`);
     if (/limit|quota|subscription|paid/i.test(msg)) return fail('The broker-service plan has reached its account limit.');
     if (/password|auth|login|server/i.test(msg)) return fail('MetaTrader rejected those details. Check the login, the investor password and the server name.');
     return fail(`Could not start the connection${created.status === 202 ? ' yet. MetaApi is still checking the server; try again in a minute' : ''} (code ${created.status}).${msg ? ' ' + msg.slice(0, 160) : ''}`);

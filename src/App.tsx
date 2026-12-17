@@ -13,6 +13,7 @@ const CloseTrade = lazy(() => import('./pages/CloseTrade'));
 const Trades = lazy(() => import('./pages/Trades'));
 const TradeDetail = lazy(() => import('./pages/TradeDetail'));
 const Analytics = lazy(() => import('./pages/Analytics'));
+const WinRate = lazy(() => import('./pages/WinRate'));
 const Psychology = lazy(() => import('./pages/Psychology'));
 const Accounts = lazy(() => import('./pages/Accounts'));
 const Journal = lazy(() => import('./pages/Journal'));
@@ -39,6 +40,7 @@ function Gate() {
             <Route path="/trades" element={<Trades />} />
             <Route path="/trades/:id" element={<TradeDetail />} />
             <Route path="/analytics" element={<Analytics />} />
+            <Route path="/win-rate" element={<WinRate />} />
             <Route path="/psychology" element={<Psychology />} />
             <Route path="/accounts" element={<Accounts />} />
             <Route path="/journal" element={<Journal />} />
