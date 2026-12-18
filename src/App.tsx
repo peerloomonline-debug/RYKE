@@ -1,5 +1,6 @@
 import { Suspense, lazy, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { About, Privacy, Risk, Terms } from './pages/Legal';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { AuthScreen } from './auth/AuthScreen';
 import { Farewell, Splash } from './components/Cinematic';
@@ -64,7 +65,13 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        {intro ? <Splash done={done} /> : <Gate />}
+        <Routes>
+          <Route path="/about" element={<About />} />
+          <Route path="/privacy" element={<Privacy />} />
+          <Route path="/terms" element={<Terms />} />
+          <Route path="/risk" element={<Risk />} />
+          <Route path="*" element={intro ? <Splash done={done} /> : <Gate />} />
+        </Routes>
       </AuthProvider>
     </BrowserRouter>
   );

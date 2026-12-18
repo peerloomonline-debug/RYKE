@@ -63,3 +63,14 @@ pending limit/stop orders and closed deals (about a year on the first sync, then
 - Imported rows carry `external_source='mt5'` and `external_id`, so syncing is idempotent. Your own stop, target and notes are never overwritten.
 - Setup: create a MetaApi token, then set it as the function secret `METAAPI_TOKEN` (Supabase → Edge Functions → Secrets). Until it is set the screen reports that sync is not switched on.
 - MetaApi is a third party and has its own plan limits. Mapping logic is unit-tested (`tests/mt5.test.ts`); the live connection has not been exercised end to end.
+
+## Importing MT5 history (no password, no API key)
+
+On the Accounts page choose **Import MT5 history**. Export the report from MetaTrader 5 (**View → Toolbox → History**, right-click, **Report → HTML**) and pick the file. It is read in the browser, the net result is shown for you to compare with your statement, and only the positions you confirm are saved. Re-importing the same file never creates duplicates. The parser (`src/lib/mt5report.ts`) is covered by unit tests built from a synthetic sample of the report layout; it has not been run against a real Exness export, so check the preview totals on first use.
+
+## Security notes
+
+- Browser security headers (CSP, HSTS, frame, referrer and permissions policies) are set in `vercel.json`. The CSP allows scripts only from the app itself and network calls only to the app and its Supabase project.
+- Every table has row-level security; broker connection rows are written only by the edge function; no secrets are used in `VITE_` variables.
+- Turn on **Authentication → Providers/Policies → Leaked password protection** in the Supabase dashboard (it cannot be set from code).
+- The About, Privacy, Terms and Risk pages are plain-language drafts and have not been reviewed by a lawyer.

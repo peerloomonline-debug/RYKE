@@ -1,14 +1,16 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useMemo, useState } from 'react';
 import { useStore } from '../data/store';
 import { run, supabase } from '../data/supabase';
 import { Account, BrokerConn } from '../data/types';
 import { brokerCall } from '../lib/broker';
+import { importReport, ImportResult } from '../lib/importReport';
+import { MAX_FILE_BYTES, ParsedReport, parseReportFile } from '../lib/mt5report';
 import { fmtDateTime } from '../lib/time';
 import { D, Dec, fmtMoney, parseDec, sum } from '../lib/finance/money';
 import { Gauge, accountRisk } from '../lib/finance/risk';
 import { isValidTimeZone } from '../lib/time';
 import { orNull, useAction, useForm } from '../lib/form';
-import { Alert, Card, Confirm, Empty, Field, Modal, Options, PageHead, Stat } from '../components/ui';
+import { Alert, Card, Confirm, Empty, Field, Modal, Options, PageHead, Stat, tone } from '../components/ui';
 
 const TYPES = { live: 'Live', demo: 'Demo', prop_challenge: 'Prop firm challenge', prop_funded: 'Prop firm funded' };
 
@@ -28,6 +30,7 @@ export default function Accounts() {
   const [snapshot, setSnapshot] = useState<Account | null>(null);
   const [deleting, setDeleting] = useState<Account | null>(null);
   const [linking, setLinking] = useState<Account | null>(null);
+  const [importing, setImporting] = useState<Account | null>(null);
   const { error, act } = useAction();
   const now = new Date();
   return (
@@ -60,6 +63,7 @@ export default function Accounts() {
               <BrokerStatus acc={acc} conn={data.brokers.find((b) => b.account_id === acc.id)} onLink={() => setLinking(acc)} />
               <div className="row">
                 <button className="ghost" onClick={() => setEditing(acc)}>Edit & risk rules</button>
+                <button className="ghost" onClick={() => setImporting(acc)}>Import MT5 history</button>
                 <button className="ghost" onClick={() => setSnapshot(acc)}>Record broker balance</button>
                 {used
                   ? <button className="link" onClick={() => void act(async () => { await run(supabase.from('trading_accounts').update({ archived: !acc.archived }).eq('id', acc.id)); await reload(); })}>{acc.archived ? 'Restore' : 'Archive'}</button>
@@ -70,6 +74,7 @@ export default function Accounts() {
         })}
       </div>
       {editing && <AccountForm account={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
+      {importing && <ImportHistory account={importing} onClose={() => setImporting(null)} />}
       {linking && <ConnectBroker account={linking} onClose={() => setLinking(null)} />}
       {snapshot && <SnapshotForm account={snapshot} onClose={() => setSnapshot(null)} />}
       {deleting && <Confirm title="Delete account?" message={`${deleting.name} has no trades. It and its risk rules will be removed.`} action="Delete"
@@ -175,7 +180,7 @@ function BrokerStatus({ acc, conn, onLink }: { acc: Account; conn?: BrokerConn; 
   const { busy, error, act } = useAction();
   const [confirm, setConfirm] = useState(false);
   const [note, setNote] = useState('');
-  if (!conn) return <div className="broker"><div><b>Live broker feed</b><small>Read your MT5 account automatically with a read-only investor password.</small></div><button className="ghost" onClick={onLink}>Connect broker</button></div>;
+  if (!conn) return <div className="broker"><div><b>Live broker feed (optional)</b><small>Needs a MetaApi account and your read-only investor password. To bring in past trades without any password, use Import MT5 history.</small></div><button className="ghost" onClick={onLink}>Connect broker</button></div>;
   const money = (v: string | null) => (v ? fmtMoney(new Dec(v), acc.currency) : '—');
   return (
     <div className="broker on">
@@ -243,6 +248,81 @@ function ConnectBroker({ account, onClose }: { account: Account; onClose: () => 
         <Alert>{error}</Alert>
         <div className="actions"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button className="primary" disabled={busy} aria-busy={busy}>{busy ? 'Starting…' : 'Connect'}</button></div>
       </form>
+    </Modal>
+  );
+}
+
+function ImportHistory({ account, onClose }: { account: Account; onClose: () => void }) {
+  const { reload, tz } = useStore();
+  const [bytes, setBytes] = useState<Uint8Array | null>(null);
+  const [fileName, setFileName] = useState('');
+  const [offset, setOffset] = useState('0');
+  const [readError, setReadError] = useState('');
+  const [progress, setProgress] = useState<[number, number] | null>(null);
+  const [result, setResult] = useState<ImportResult | null>(null);
+  const { busy, error, act } = useAction();
+  const hours = Number(offset);
+  const offsetOk = offset.trim() !== '' && Number.isFinite(hours) && hours >= -12 && hours <= 14;
+  const parsed = useMemo<{ report?: ParsedReport; error?: string }>(() => {
+    if (!bytes) return {};
+    if (!offsetOk) return { error: 'Enter the server time offset as hours between -12 and 14, for example 0 or 2.' };
+    try { return { report: parseReportFile(bytes, hours) }; } catch (e) { return { error: e instanceof Error ? e.message : 'This file could not be read.' }; }
+  }, [bytes, hours, offsetOk]);
+  const report = parsed.report;
+  async function choose(file: File | undefined) {
+    setResult(null); setReadError(''); setBytes(null); setFileName('');
+    if (!file) return;
+    if (file.size > MAX_FILE_BYTES) { setReadError('This file is larger than 8 MB. Export a shorter period.'); return; }
+    try { setBytes(new Uint8Array(await file.arrayBuffer())); setFileName(file.name); } catch { setReadError('This file could not be read.'); }
+  }
+  const go = () => void act(async () => {
+    if (!report?.trades.length) return;
+    setProgress([0, report.trades.length]);
+    try {
+      setResult(await importReport(account.id, report.trades, (d, t) => setProgress([d, t])));
+      await reload();
+    } finally { setProgress(null); }
+  });
+  const money = (v: string) => fmtMoney(new Dec(v), account.currency);
+  return (
+    <Modal title={`Import MT5 history · ${account.name}`} onClose={onClose}>
+      {result ? (
+        <div className="import-done" role="status">
+          <p><b>{result.imported}</b> trade{result.imported === 1 ? '' : 's'} imported.</p>
+          {result.duplicates > 0 && <p className="note">{result.duplicates} already in your journal, so they were left alone.</p>}
+          {result.failed > 0 && <Alert kind="warn">{result.failed} could not be saved. They were not added, so nothing is half-recorded. Try importing the file again.</Alert>}
+          <div className="actions"><button className="primary" onClick={onClose}>Done</button></div>
+        </div>
+      ) : (
+        <>
+          <ol className="steps">
+            <li>In MetaTrader 5 open <b>View → Toolbox → History</b>, and set the period to the dates you want.</li>
+            <li>Right-click the list, choose <b>Report → HTML</b>, and save the file.</li>
+            <li>Choose that file here. It is read on your device; only the trades you confirm are saved.</li>
+          </ol>
+          <Field label="Report file (.html, .htm or .csv)"><input type="file" accept=".html,.htm,.csv,.txt,text/html,text/csv" onChange={(e) => void choose(e.target.files?.[0])} /></Field>
+          <Field label="Server time offset from UTC (hours)" hint="MetaTrader reports use your broker's server clock. Use 0 if unsure, then check that one trade's time matches your terminal."><input inputMode="decimal" value={offset} onChange={(e) => setOffset(e.target.value)} /></Field>
+          <Alert>{readError || parsed.error}</Alert>
+          {report && (
+            <div className="import-preview" aria-live="polite">
+              <div className="calc">
+                <Stat label="Closed positions found" value={String(report.trades.length)} hint={fileName} />
+                <Stat label="Net result in file" value={money(report.net)} hint="Profit + commission + swap. Compare with your statement." cls={tone(new Dec(report.net))} />
+              </div>
+              {report.firstClose && report.lastClose && <p className="note">Closed between {fmtDateTime(report.firstClose, tz)} and {fmtDateTime(report.lastClose, tz)}. Amounts are taken as {account.currency}; confirm that is your account currency.</p>}
+              {report.rejected.length > 0 && (
+                <Alert kind="warn">{report.rejected.length} row{report.rejected.length === 1 ? '' : 's'} skipped: {report.rejected.slice(0, 4).map((r) => `#${r.position} ${r.why}`).join('; ')}{report.rejected.length > 4 ? '…' : ''}</Alert>
+              )}
+            </div>
+          )}
+          <Alert>{error}</Alert>
+          {progress && <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={progress[1]} aria-valuenow={progress[0]}><i style={{ width: `${(progress[0] / Math.max(1, progress[1])) * 100}%` }} /></div>}
+          <div className="actions">
+            <button type="button" className="ghost" onClick={onClose} disabled={busy}>Cancel</button>
+            <button className="primary" disabled={busy || !report?.trades.length} aria-busy={busy} onClick={go}>{busy ? 'Importing…' : report?.trades.length ? `Import ${report.trades.length} trade${report.trades.length === 1 ? '' : 's'}` : 'Import'}</button>
+          </div>
+        </>
+      )}
     </Modal>
   );
 }

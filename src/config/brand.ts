@@ -7,6 +7,8 @@ export const brand = {
   owner: 'PeerLoom Ryke',
   ownership: 'Property of PeerLoom Ryke',
   copyright: 'Copyright © 2026. All rights reserved.',
+  contactEmail: 'rykeforex@gmail.com',
+  legalUpdated: '18 December 2026',
   /** Emblem geometry on a 100×100 grid (original artwork); used by the UI, animations and PDF. */
   emblem: {
     frame: [[50, 8], [86, 29], [86, 71], [50, 92], [14, 71], [14, 29]] as [number, number][],

@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { brand } from '../config/brand';
 
 const path = (pts: readonly (readonly [number, number])[], close = false) => `M${pts.map((p) => p.join(' ')).join('L')}${close ? 'Z' : ''}`;
@@ -31,5 +32,10 @@ export function Wordmark() {
   );
 }
 export function Legal() {
-  return <p className="legal">{brand.ownership}<br />{brand.copyright}</p>;
+  return (
+    <div className="legal">
+      <p>{brand.ownership}<br />{brand.copyright}</p>
+      <div className="legal-links"><Link to="/about">About</Link><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><Link to="/risk">Risk</Link></div>
+    </div>
+  );
 }
