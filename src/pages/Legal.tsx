@@ -139,3 +139,42 @@ export function Risk() {
     </Shell>
   );
 }
+
+const FAQS: [string, ReactNode][] = [
+  ['What is RYKE?', <>A private trading journal, analytics and discipline tool. It records and measures what you did. It is not financial advice and it does not place trades.</>],
+  ['Does RYKE need my broker password?', <>No. You can bring in past trades by exporting your MetaTrader 5 history report and importing the file (Accounts, then Import MT5 history). You never hand over a broker password. A live broker feed is not available at the moment.</>],
+  ['How do I import my MT5 history?', <>In MetaTrader 5 open the History tab, right-click, choose Report and save it as HTML (or save a CSV). Then open Accounts in RYKE, pick the account and choose Import MT5 history. Importing the same file twice skips trades already saved. If a file does not import, email us and we will look at it.</>],
+  ['What do the plans include, and when can I pay?', <>Starter, Pro and Elite are described on the <Link to="/pricing">plans page</Link>. Online checkout is not switched on yet, so nothing can be charged. Until it opens every feature stays available.</>],
+  ['How do the discounts work?', <>The prices shown already include a 20% launch discount. Paying yearly gives a further 5% off 12 months of the monthly price.</>],
+  ['Is my data private?', <>Your records are tied to your account and protected so other users cannot read them. You can export your data as JSON and delete your account at any time in Settings. See the <Link to="/privacy">Privacy policy</Link> for details.</>],
+  ['Are the win rate and other statistics a forecast?', <>No. They describe what you recorded. Past results do not predict future results. Read the <Link to="/risk">Risk notice</Link>.</>],
+  ['I forgot my password or did not get my email.', <>Use Forgot password on the sign-in screen and check your spam folder. If it still does not arrive, contact support with the email address you registered with.</>],
+];
+export function Faq() {
+  return (
+    <Shell title="Frequently asked questions" intro="Quick answers. If yours is not here, we are happy to help.">
+      <div className="faq">{FAQS.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}</div>
+      <Sec h="Still need help?"><p>Email <a href={`mailto:${brand.contactEmail}`}>{brand.contactEmail}</a> or visit <Link to="/support">Support</Link>.</p></Sec>
+    </Shell>
+  );
+}
+export function Support() {
+  const subject = (s: string) => `mailto:${brand.contactEmail}?subject=${encodeURIComponent(`RYKE support: ${s}`)}`;
+  return (
+    <Shell title="Support" intro="Real people read every message. Tell us what happened and what you expected.">
+      <Sec h="Email us">
+        <p><a href={`mailto:${brand.contactEmail}`}>{brand.contactEmail}</a></p>
+        <ul>
+          <li><a href={subject('Account or sign-in')}>Account or sign-in problem</a></li>
+          <li><a href={subject('Import or data')}>Import or data problem</a></li>
+          <li><a href={subject('Plans and billing')}>Plans and billing question</a></li>
+          <li><a href={subject('Feedback')}>Feedback or an idea</a></li>
+        </ul>
+      </Sec>
+      <Sec h="Helpful to include">
+        <p>The page you were on and what you clicked, the exact message you saw, and your device and browser. Never send your password or broker login details.</p>
+      </Sec>
+      <Sec h="More"><p>See the <Link to="/faq">FAQ</Link> and <Link to="/pricing">plans</Link>.</p></Sec>
+    </Shell>
+  );
+}

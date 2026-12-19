@@ -35,7 +35,7 @@ export function Legal() {
   return (
     <div className="legal">
       <p>{brand.ownership}<br />{brand.copyright}</p>
-      <div className="legal-links"><Link to="/about">About</Link><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><Link to="/risk">Risk</Link></div>
+      <div className="legal-links"><Link to="/pricing">Plans</Link><Link to="/faq">FAQ</Link><Link to="/support">Support</Link><Link to="/about">About</Link><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><Link to="/risk">Risk</Link></div>
     </div>
   );
 }

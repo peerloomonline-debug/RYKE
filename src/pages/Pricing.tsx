@@ -39,7 +39,7 @@ function Table() {
 }
 
 export function PricingPublic() {
-  return <Shell wide title="Plans and pricing" intro={`Three plans. ${DISCOUNT_PCT}% launch discount on every plan, and ${YEARLY_DISCOUNT_PCT}% off again when you pay yearly.`}><Table /><p><Link to="/">Open the app</Link></p></Shell>;
+  return <Shell wide title="Plans and pricing" intro={`Three plans. ${DISCOUNT_PCT}% launch discount on every plan, and ${YEARLY_DISCOUNT_PCT}% off again when you pay yearly.`}><Table /><p><Link to="/faq">Read the FAQ</Link> · <Link to="/support">Contact support</Link> · <Link to="/">Open the app</Link></p></Shell>;
 }
 export default function Plans() {
   return <><PageHead title="Plans" sub={`${DISCOUNT_PCT}% launch discount on every plan; ${YEARLY_DISCOUNT_PCT}% off again when paid yearly.`} /><Table /></>;
