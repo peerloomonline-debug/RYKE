@@ -10,6 +10,7 @@ import { D, Dec, fmtMoney, parseDec, sum } from '../lib/finance/money';
 import { Gauge, accountRisk } from '../lib/finance/risk';
 import { isValidTimeZone } from '../lib/time';
 import { orNull, useAction, useForm } from '../lib/form';
+import { lockedText, usePlan } from '../lib/plan';
 import { Alert, Card, Confirm, Empty, Field, Modal, Options, PageHead, Stat, tone } from '../components/ui';
 
 const TYPES = { live: 'Live', demo: 'Demo', prop_challenge: 'Prop firm challenge', prop_funded: 'Prop firm funded' };
@@ -32,10 +33,12 @@ export default function Accounts() {
   const [linking, setLinking] = useState<Account | null>(null);
   const [importing, setImporting] = useState<Account | null>(null);
   const { error, act } = useAction();
+  const { can, accountLimit } = usePlan();
+  const atLimit = accountLimit !== null && data.accounts.length >= accountLimit;
   const now = new Date();
   return (
     <>
-      <PageHead title="Accounts & risk" sub="Limits are yours to configure. These calculations do not replace your broker's or prop firm's official figures."><button className="primary" onClick={() => setEditing('new')}>Add account</button></PageHead>
+      <PageHead title="Accounts & risk" sub="Limits are yours to configure. These calculations do not replace your broker's or prop firm's official figures."><button className="primary" disabled={atLimit} title={atLimit ? 'Your plan\'s account limit is reached' : undefined} onClick={() => setEditing('new')}>Add account</button></PageHead>
       <Alert>{error}</Alert>
       {!data.accounts.length && <Card><Empty title="No trading accounts yet">Add one to begin recording trades.</Empty></Card>}
       <div className="cols">
@@ -63,7 +66,7 @@ export default function Accounts() {
               <BrokerStatus acc={acc} conn={data.brokers.find((b) => b.account_id === acc.id)} onLink={() => setLinking(acc)} />
               <div className="row">
                 <button className="ghost" onClick={() => setEditing(acc)}>Edit & risk rules</button>
-                <button className="ghost" onClick={() => setImporting(acc)}>Import MT5 history</button>
+                <button className="ghost" disabled={!can('import')} title={can('import') ? undefined : lockedText('import')} onClick={() => setImporting(acc)}>{can('import') ? 'Import MT5 history' : 'Import MT5 history (Pro)'}</button>
                 <button className="ghost" onClick={() => setSnapshot(acc)}>Record broker balance</button>
                 {used
                   ? <button className="link" onClick={() => void act(async () => { await run(supabase.from('trading_accounts').update({ archived: !acc.archived }).eq('id', acc.id)); await reload(); })}>{acc.archived ? 'Restore' : 'Archive'}</button>

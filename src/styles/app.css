@@ -228,3 +228,20 @@ select{max-width:min(100%,30rem)}.page-head>*{min-width:0;max-width:100%}.page-a
 @media (max-width:860px){.filters{flex:1 1 100%;width:100%}.filters>select,.filters>input{width:0;min-width:min(130px,100%)}.page-actions{width:100%}}
 input[type=checkbox],input[type=radio]{flex:none;width:1.15rem;height:1.15rem;min-width:1.15rem;min-height:0;accent-color:var(--accent)}
 @media (max-width:860px){.ledger td{gap:1rem;align-items:baseline}.ledger td::before{flex:none}.ledger td>*{min-width:0;overflow-wrap:anywhere;text-align:right}.check{min-height:44px;align-items:center}}
+
+/* Plans & pricing */
+.pub main.wide{max-width:70rem}
+.seg{display:inline-flex;gap:.25rem;padding:.25rem;border:1px solid var(--line);border-radius:999px;margin:1rem 0 1.25rem;max-width:100%}
+.seg button{border:0;background:transparent;color:var(--muted);padding:.55rem 1.1rem;border-radius:999px;min-height:40px;font-weight:600}
+.seg button[aria-pressed=true]{background:var(--accent);color:#fff}.seg em{font-style:normal;font-size:.78rem;opacity:.85;margin-left:.3rem}
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr));gap:1rem;align-items:stretch}
+.plan{position:relative;display:flex;flex-direction:column;gap:.5rem;padding:1.4rem;border:1px solid var(--line);border-radius:18px;background:var(--panel,transparent);min-width:0}
+.plan.popular{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 18px 50px -24px var(--accent)}
+.plan h2{margin:0;font-size:1.25rem}.plan .tag{margin:0;min-height:2.9em;color:var(--muted);font-size:.92rem;line-height:1.45}
+.plan .badge{position:absolute;top:-.7rem;right:1rem;background:var(--accent);color:#fff;font-size:.72rem;font-weight:700;padding:.2rem .6rem;border-radius:999px;letter-spacing:.04em}
+.plan .price{margin:.4rem 0 0;display:flex;align-items:baseline;gap:.5rem;flex-wrap:wrap}.plan .price b{font-size:2.2rem;letter-spacing:-.03em}
+.plan .price s{color:var(--muted)}.plan .price small,.plan .hint{color:var(--muted);font-size:.82rem}.plan .hint{margin:0;line-height:1.4}
+.plan ul{padding-left:1.1rem;margin:.6rem 0 1rem;display:grid;gap:.4rem;flex:1;align-content:start;font-size:.93rem}
+.plans+.note{margin-top:1.5rem}
+.plan .primary,.plan .current{display:block;text-align:center;padding:.8rem 1rem;border-radius:12px;font-weight:700;text-decoration:none;min-height:44px}
+.plan .current{border:1px solid var(--line);color:var(--muted)}

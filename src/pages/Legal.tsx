@@ -4,12 +4,12 @@ import { brand } from '../config/brand';
 import { Emblem, Legal } from '../components/Brand';
 
 /** Public pages: reachable signed out (from the sign-in screen) and signed in. Plain content, no data access. */
-function Shell({ title, intro, children }: { title: string; intro: string; children: ReactNode }) {
+export function Shell({ title, intro, children, wide = false }: { title: string; intro: string; children: ReactNode; wide?: boolean }) {
   useEffect(() => { document.title = `${title} · ${brand.name}`; window.scrollTo(0, 0); return () => { document.title = `${brand.name} — ${brand.category}`; }; }, [title]);
   return (
     <div className="pub">
       <header><Link to="/" className="wordmark" aria-label={`${brand.name} home`}><Emblem size={28} /><span><b>{brand.name}</b><small>{brand.category}</small></span></Link><Link to="/" className="ghost-link">Open the app</Link></header>
-      <main id="main">
+      <main id="main" className={wide ? 'wide' : undefined}>
         <h1>{title}</h1>
         <p className="lede">{intro}</p>
         {children}

@@ -74,3 +74,9 @@ On the Accounts page choose **Import MT5 history**. Export the report from MetaT
 - Every table has row-level security; broker connection rows are written only by the edge function; no secrets are used in `VITE_` variables.
 - Turn on **Authentication → Providers/Policies → Leaked password protection** in the Supabase dashboard (it cannot be set from code).
 - The About, Privacy, Terms and Risk pages are plain-language drafts and have not been reviewed by a lawyer.
+
+## Plans and billing
+
+- Plans, prices and locks live in `src/config/plans.ts`: Starter $10, Pro $30, Elite $50 a month (final prices, 20% launch discount already included); yearly is 12 months with a further 5% off.
+- `public.subscriptions` is readable by its owner only and writable only by the server (service role / future payment webhook). `public.billing_config.enforced` and `BILLING_ENFORCED` in `plans.ts` are both **off**: nothing is locked until a payment provider is connected. Turn both on together; the database also enforces the per-plan account limit.
+- There is no checkout yet, so no payment can be taken and no card data is handled.

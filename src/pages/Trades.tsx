@@ -5,11 +5,13 @@ import { Dec, fmtMoney, fmtNum, fmtPlain } from '../lib/finance/money';
 import { dayKey, fmtDay, inRange } from '../lib/time';
 import { download, toCsv } from '../lib/csv';
 import { FilterBar } from '../components/FilterBar';
+import { lockedText, usePlan } from '../lib/plan';
 import { Card, Empty, Options, PageHead, tone } from '../components/ui';
 
 const PAGE = 25;
 export default function Trades() {
   const { data, scoped, range, tz } = useStore();
+  const { can } = usePlan();
   const navigate = useNavigate();
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('');
@@ -63,7 +65,7 @@ export default function Trades() {
           <select aria-label="Outcome" value={outcome} onChange={(e) => reset(setOutcome)(e.target.value)}><Options items={{ win: 'Winning', loss: 'Losing', even: 'Break-even' }} blank="Any outcome" /></select>
           <select aria-label="Instrument" value={symbol} onChange={(e) => reset(setSymbol)(e.target.value)}><Options items={Object.fromEntries(data.instruments.map((i) => [i.symbol, i.symbol]))} blank="All instruments" /></select>
           <select aria-label="Direction" value={direction} onChange={(e) => reset(setDirection)(e.target.value)}><Options items={{ buy: 'BUY', sell: 'SELL' }} blank="Buy & sell" /></select>
-          <button className="ghost" onClick={exportCsv} disabled={!sorted.length}>Export CSV</button>
+          <button className="ghost" onClick={exportCsv} disabled={!sorted.length || !can('csv')} title={can('csv') ? undefined : lockedText('csv')}>{can('csv') ? 'Export CSV' : 'Export CSV (Elite)'}</button>
         </div>
         {!visible.length ? <Empty title={rows.length ? 'No trades match these filters' : 'No trades recorded yet'}>{!rows.length && <Link to="/open">Record your first position</Link>}</Empty> : (
           <div className="table-wrap">

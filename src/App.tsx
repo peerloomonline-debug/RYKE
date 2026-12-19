@@ -7,6 +7,9 @@ import { Farewell, Splash } from './components/Cinematic';
 import { AppSkeleton, BrandLoader, PageSkeleton } from './components/Loading';
 import { Layout } from './components/Layout';
 import { DataProvider } from './data/store';
+import { PlanProvider } from './lib/plan';
+import Plans, { PricingPublic } from './pages/Pricing';
+import { Locked } from './components/Locked';
 import Dashboard from './pages/Dashboard';
 
 const OpenTrade = lazy(() => import('./pages/TradeForm'));
@@ -31,7 +34,7 @@ function Gate() {
   return (
     <DataProvider key={session.user.id} userId={session.user.id}
       fallback={(error, retry) => <AppSkeleton error={error} retry={retry} extra={error ? <button className="ghost" onClick={() => void logout()}>Sign out</button> : undefined} />}>
-      <Layout>
+      <PlanProvider userId={session.user.id}><Layout>
         <Suspense fallback={<PageSkeleton />}>
           <Routes>
             <Route path="/" element={<Dashboard />} />
@@ -42,15 +45,16 @@ function Gate() {
             <Route path="/trades/:id" element={<TradeDetail />} />
             <Route path="/analytics" element={<Analytics />} />
             <Route path="/win-rate" element={<WinRate />} />
-            <Route path="/psychology" element={<Psychology />} />
+            <Route path="/psychology" element={<Locked feature="psychology"><Psychology /></Locked>} />
             <Route path="/accounts" element={<Accounts />} />
             <Route path="/journal" element={<Journal />} />
-            <Route path="/reports" element={<Reports />} />
+            <Route path="/reports" element={<Locked feature="reports"><Reports /></Locked>} />
+            <Route path="/plans" element={<Plans />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
-      </Layout>
+      </Layout></PlanProvider>
     </DataProvider>
   );
 }
@@ -70,6 +74,7 @@ export default function App() {
           <Route path="/privacy" element={<Privacy />} />
           <Route path="/terms" element={<Terms />} />
           <Route path="/risk" element={<Risk />} />
+          <Route path="/pricing" element={<PricingPublic />} />
           <Route path="*" element={intro ? <Splash done={done} /> : <Gate />} />
         </Routes>
       </AuthProvider>
