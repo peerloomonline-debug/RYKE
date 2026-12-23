@@ -161,3 +161,18 @@ describe('time zones and date filtering', () => {
     expect(inRange('2026-12-14', presetRange('today', '2026-12-14'))).toBe(true);
   });
 });
+
+describe('reward : risk on a real chart trade (index long, 974.14 target vs 324.40 stop)', () => {
+  const trade = { entry: '27480', stop: '27155.60', target: '28454.14', quantity: '1', spec: null, accountCurrency: 'USD' };
+  it('is target distance divided by stop distance', () => {
+    const p = planTrade(trade);
+    expect([p.stopDistance!.toString(), p.targetDistance!.toString(), p.rewardRisk!.toFixed(2)]).toEqual(['324.4', '974.14', '3.00']);
+  });
+  it('is the same for a short mirrored around the entry', () => {
+    const p = planTrade({ ...trade, stop: '27804.40', target: '26505.86' });
+    expect(p.rewardRisk!.toFixed(2)).toBe('3.00');
+  });
+  it('explains comma-formatted prices instead of failing silently', () => {
+    expect(validatePosition({ direction: 'buy', entry: '27,480.00', quantity: '1' }).entry).toMatch(/without commas/);
+  });
+});

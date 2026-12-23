@@ -51,7 +51,8 @@ export default function TradeForm() {
     : data.specs.find((s) => s.instrument_id === v.instrument_id) ?? null;
   const plan = planTrade({ entry: v.entry, quantity: v.quantity, stop: v.stop, target: v.target, spec, accountCurrency: account.currency });
   const risk = parseDec(v.risk) ?? plan.risk;
-  const reward = plan.reward ?? (risk && plan.rewardRisk ? risk.times(plan.rewardRisk) : null);
+  // Reward always keeps the price-based ratio with the risk shown, including when risk is overridden by hand.
+  const reward = risk && plan.rewardRisk ? risk.times(plan.rewardRisk) : plan.reward;
 
   async function submit(e: FormEvent) {
     e.preventDefault();

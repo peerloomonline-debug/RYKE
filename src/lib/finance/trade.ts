@@ -9,12 +9,12 @@ export interface InstrumentSpec {
 export function validatePosition(i: { direction: Direction; entry: string; quantity: string; stop?: string; target?: string }): Record<string, string> {
   const errors: Record<string, string> = {};
   const entry = parseDec(i.entry), qty = parseDec(i.quantity);
-  if (!entry || entry.lte(0)) errors.entry = 'Entry price must be a number greater than zero.';
+  if (!entry || entry.lte(0)) errors.entry = `Entry price must be a number greater than zero${/,/.test(i.entry) ? ' (type it without commas, using a dot for decimals)' : ''}.`;
   if (!qty || qty.lte(0)) errors.quantity = 'Lot size / quantity must be greater than zero.';
   for (const [key, raw, label] of [['stop', i.stop, 'Stop loss'], ['target', i.target, 'Take profit']] as const) {
     if (!raw?.trim()) continue;
     const v = parseDec(raw);
-    if (!v || v.lte(0)) { errors[key] = `${label} must be a number greater than zero.`; continue; }
+    if (!v || v.lte(0)) { errors[key] = `${label} must be a number greater than zero${/,/.test(raw) ? ' (type it without commas, using a dot for decimals)' : ''}.`; continue; }
     if (!entry) continue;
     const mustBeBelow = (key === 'stop') === (i.direction === 'buy');
     if (mustBeBelow ? v.gte(entry) : v.lte(entry)) {
