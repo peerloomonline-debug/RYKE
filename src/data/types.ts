@@ -11,6 +11,7 @@ export interface RiskRule {
   risk_per_trade: string | null; warn_at_percent: string; max_trades_per_day: number | null; day_timezone: string;
 }
 export interface Snapshot { id: string; account_id: string; taken_at: string; balance: string; note: string | null }
+export interface CashFlow { id: string; account_id: string; kind: 'deposit' | 'withdrawal'; occurred_on: string; note: string | null; amount: string }
 export interface Instrument { id: string; symbol: string; category: string }
 export interface Spec {
   instrument_id: string; contract_size: string | null; quote_currency: string | null;
@@ -46,7 +47,7 @@ export interface BrokerConn { id: string; account_id: string; login_hint: string
 export interface Dataset {
   profile: Profile; prefs: Prefs; accounts: Account[]; rules: RiskRule[]; snapshots: Snapshot[]; instruments: Instrument[];
   specs: Spec[]; strategies: Strategy[]; trades: Trade[]; closures: Closure[]; tags: Tag[]; assignments: TagAssignment[];
-  journal: JournalEntry[]; goals: Goal[]; brokers: BrokerConn[];
+  journal: JournalEntry[]; goals: Goal[]; brokers: BrokerConn[]; cashflows: CashFlow[];
 }
 
 export const EMOTIONS = ['calm', 'focused', 'confident', 'neutral', 'hesitant', 'anxious', 'fearful', 'excited', 'greedy', 'frustrated', 'relieved', 'regretful'];

@@ -1,7 +1,7 @@
 import { FormEvent, useMemo, useState } from 'react';
 import { useStore } from '../data/store';
 import { run, supabase } from '../data/supabase';
-import { Account, BrokerConn } from '../data/types';
+import { Account, BrokerConn, CashFlow } from '../data/types';
 import { brokerCall } from '../lib/broker';
 import { importReport, ImportResult } from '../lib/importReport';
 import { MAX_FILE_BYTES, ParsedReport, parseReportFile } from '../lib/mt5report';
@@ -29,6 +29,7 @@ export default function Accounts() {
   const { data, trades, reload } = useStore();
   const [editing, setEditing] = useState<Account | 'new' | null>(null);
   const [snapshot, setSnapshot] = useState<Account | null>(null);
+  const [cash, setCash] = useState<{ account: Account; balance: D } | null>(null);
   const [deleting, setDeleting] = useState<Account | null>(null);
   const [linking, setLinking] = useState<Account | null>(null);
   const [importing, setImporting] = useState<Account | null>(null);
@@ -44,7 +45,7 @@ export default function Accounts() {
       <div className="cols">
         {data.accounts.map((acc) => {
           const rule = data.rules.find((r) => r.account_id === acc.id);
-          const r = accountRisk(acc, rule, trades, now);
+          const r = accountRisk(acc, rule, trades, now, data.cashflows);
           const used = trades.some((t) => t.accountId === acc.id);
           const latest = data.snapshots.filter((s) => s.account_id === acc.id).sort((a, b) => b.taken_at.localeCompare(a.taken_at))[0];
           const money = (v: D) => fmtMoney(v, acc.currency);
@@ -53,6 +54,7 @@ export default function Accounts() {
               <div className="calc">
                 <Stat label="Current balance" value={money(r.balance)} />
                 <Stat label="Starting balance" value={money(new Dec(acc.starting_balance))} />
+                {!r.cash.isZero() && <Stat label="Deposits less withdrawals" value={money(r.cash)} hint="Not counted as profit or loss" />}
                 <Stat label="Account size" value={acc.account_size ? money(new Dec(acc.account_size)) : '—'} />
                 <Stat label="Open risk exposure" value={money(r.openRisk)} hint={r.openWithoutRisk ? `${r.openWithoutRisk} open with no risk recorded` : `${r.openCount} open`} />
               </div>
@@ -67,6 +69,7 @@ export default function Accounts() {
               <div className="row">
                 <button className="ghost" onClick={() => setEditing(acc)}>Edit & risk rules</button>
                 <button className="ghost" disabled={!can('import')} title={can('import') ? undefined : lockedText('import')} onClick={() => setImporting(acc)}>{can('import') ? 'Import MT5 history' : 'Import MT5 history (Pro)'}</button>
+                <button className="ghost" onClick={() => setCash({ account: acc, balance: r.balance })}>Withdraw, deposit or set balance</button>
                 <button className="ghost" onClick={() => setSnapshot(acc)}>Record broker balance</button>
                 {used
                   ? <button className="link" onClick={() => void act(async () => { await run(supabase.from('trading_accounts').update({ archived: !acc.archived }).eq('id', acc.id)); await reload(); })}>{acc.archived ? 'Restore' : 'Archive'}</button>
@@ -80,6 +83,7 @@ export default function Accounts() {
       {importing && <ImportHistory account={importing} onClose={() => setImporting(null)} />}
       {linking && <ConnectBroker account={linking} onClose={() => setLinking(null)} />}
       {snapshot && <SnapshotForm account={snapshot} onClose={() => setSnapshot(null)} />}
+      {cash && <CashFlowForm account={cash.account} balance={cash.balance} onClose={() => setCash(null)} />}
       {deleting && <Confirm title="Delete account?" message={`${deleting.name} has no trades. It and its risk rules will be removed.`} action="Delete"
         onConfirm={() => void act(async () => { await run(supabase.from('trading_accounts').delete().eq('id', deleting.id)); await reload(); })} onClose={() => setDeleting(null)} />}
     </>
@@ -149,6 +153,47 @@ function AccountForm({ account, onClose }: { account?: Account; onClose: () => v
         <Alert>{error}</Alert>
         <div className="actions"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button className="primary" disabled={busy} aria-busy={busy}>Save account</button></div>
       </form>
+    </Modal>
+  );
+}
+
+function CashFlowForm({ account, balance, onClose }: { account: Account; balance: D; onClose: () => void }) {
+  const { reload, data } = useStore();
+  const today = new Date().toISOString().slice(0, 10);
+  const { values: v, bind } = useForm<Record<string, string>>({ mode: 'set', amount: '', date: today, note: '' });
+  const { busy, error, act } = useAction();
+  const money = (x: D) => fmtMoney(x, account.currency);
+  const entered = parseDec(v.amount);
+  // "set" works out the difference from the balance RYKE currently shows and records it as a withdrawal or deposit.
+  const diff = v.mode === 'set' && entered ? entered.minus(balance) : null;
+  const flows = data.cashflows.filter((f) => f.account_id === account.id).sort((a, b) => b.occurred_on.localeCompare(a.occurred_on) || b.id.localeCompare(a.id)).slice(0, 6);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const ok = await act(async () => {
+      if (!entered || entered.lt(0) || (v.mode !== 'set' && entered.lte(0))) throw new Error(v.mode === 'set' ? 'Enter the balance as zero or more.' : 'Enter an amount greater than zero.');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v.date) || v.date > today) throw new Error('Choose a date that is not in the future.');
+      const kind = v.mode === 'set' ? (diff!.isNegative() ? 'withdrawal' : 'deposit') : v.mode;
+      const amount = v.mode === 'set' ? diff!.abs() : entered;
+      if (amount.isZero()) throw new Error('That already matches the balance RYKE shows.');
+      await run(supabase.from('cash_flows').insert({ account_id: account.id, kind, amount: amount.toFixed(4), occurred_on: v.date, note: orNull(v.note) ?? (v.mode === 'set' ? 'Balance adjusted' : null) }));
+      await reload();
+    });
+    if (ok) onClose();
+  }
+  async function remove(f: CashFlow) { await act(async () => { await run(supabase.from('cash_flows').delete().eq('id', f.id)); await reload(); }); }
+  return (
+    <Modal title={`Balance · ${account.name}`} onClose={onClose}>
+      <form onSubmit={submit}>
+        <p className="note">RYKE shows {money(balance)} now. Withdrawals and deposits change your balance but are never counted as trading profit or loss.</p>
+        <Field label="What happened?"><select {...bind('mode')}><Options items={{ set: 'My balance is now… (set to what my broker shows)', withdrawal: 'I withdrew money', deposit: 'I deposited money' }} /></select></Field>
+        <Field label={v.mode === 'set' ? `Balance now (${account.currency})` : `Amount (${account.currency})`}><input inputMode="decimal" {...bind('amount')} autoFocus /></Field>
+        {diff && !diff.isZero() && <p className="note">{diff.isNegative() ? `Records a withdrawal of ${money(diff.abs())}.` : `Records a deposit of ${money(diff)}.`}</p>}
+        <Field label="Date"><input type="date" max={today} {...bind('date')} /></Field>
+        <Field label="Note"><input {...bind('note')} maxLength={200} /></Field>
+        <Alert>{error}</Alert>
+        <div className="actions"><button className="primary" disabled={busy} aria-busy={busy}>Save</button></div>
+      </form>
+      {flows.length > 0 && <ul className="rows" aria-label="Recent deposits and withdrawals">{flows.map((f) => <li key={f.id}><span><b>{f.kind === 'deposit' ? 'Deposit' : 'Withdrawal'} {money(new Dec(f.amount))}</b><small>{f.occurred_on}{f.note ? ` · ${f.note}` : ''}</small><button type="button" className="link danger-text" onClick={() => void remove(f)}>Remove</button></span></li>)}</ul>}
     </Modal>
   );
 }

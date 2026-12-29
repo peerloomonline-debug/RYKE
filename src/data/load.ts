@@ -16,6 +16,7 @@ const COLUMNS: Record<string, [columns: string, order: string]> = {
   journal_entries: ['id,entry_type,title,body,entry_date,trade_id', 'id'],
   broker_connections: [`id,account_id,login_hint,server,status,last_error,last_synced_at,imported_trades,${money('balance', 'equity')}`, 'id'],
   trading_goals: ['id,title,details,target_date,status', 'id'],
+  cash_flows: [`id,account_id,kind,occurred_on,note,${money('amount')}`, 'id'],
 };
 
 /** PostgREST caps a response at 1000 rows, so page until a short page arrives. Row Level Security scopes every query. */
@@ -32,11 +33,11 @@ async function all<T>(table: string): Promise<T[]> {
 }
 
 export async function loadDataset(userId: string): Promise<Dataset> {
-  const [profile, prefs, accounts, rules, snapshots, instruments, specs, strategies, trades, closures, tags, assignments, journal, goals, brokers] = await Promise.all([
+  const [profile, prefs, accounts, rules, snapshots, instruments, specs, strategies, trades, closures, tags, assignments, journal, goals, brokers, cashflows] = await Promise.all([
     run(supabase.from('profiles').select('id,display_name,timezone').eq('id', userId).single()),
     run(supabase.from('user_preferences').select('user_id,theme,idle_timeout_minutes').eq('user_id', userId).single()),
     all('trading_accounts'), all('risk_rules'), all('account_snapshots'), all('instruments'), all('instrument_specifications'), all('strategies'),
-    all('trades'), all('trade_closures'), all('trade_tags'), all('trade_tag_assignments'), all('journal_entries'), all('trading_goals'), all('broker_connections'),
+    all('trades'), all('trade_closures'), all('trade_tags'), all('trade_tag_assignments'), all('journal_entries'), all('trading_goals'), all('broker_connections'), all('cash_flows'),
   ]);
-  return { profile, prefs, accounts, rules, snapshots, instruments, specs, strategies, trades, closures, tags, assignments, journal, goals, brokers } as Dataset;
+  return { profile, prefs, accounts, rules, snapshots, instruments, specs, strategies, trades, closures, tags, assignments, journal, goals, brokers, cashflows } as Dataset;
 }

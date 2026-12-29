@@ -133,6 +133,11 @@ describe('risk rules', () => {
     const r = accountRisk(acct, rule, [trade([['600', '2026-03-01']]), trade([['-450', '2026-03-05']], { plannedRisk: new Dec(150) })], new Date('2026-03-05T20:00:00Z'));
     expect([r.daily.state, r.daily.remaining!.toString(), r.overall.used.toString(), r.overall.state, r.overRisk.length]).toEqual(['warning', '50', '450', 'ok', 1]);
   });
+  it('withdrawals lower the balance but are never counted as drawdown', () => {
+    const flows = [{ id: 'f1', account_id: 'a', kind: 'withdrawal' as const, occurred_on: '2026-03-06', note: null, amount: '3000' }, { id: 'f2', account_id: 'a', kind: 'deposit' as const, occurred_on: '2026-03-07', note: null, amount: '500' }, { id: 'f3', account_id: 'other', kind: 'withdrawal' as const, occurred_on: '2026-03-07', note: null, amount: '999' }];
+    const r = accountRisk(acct, rule, [trade([['600', '2026-03-01']]), trade([['-450', '2026-03-05']], { plannedRisk: new Dec(150) })], new Date('2026-03-05T20:00:00Z'), flows);
+    expect([r.balance.toString(), r.trading.toString(), r.cash.toString(), r.overall.used.toString()]).toEqual(['7650', '10150', '-2500', '450']);
+  });
   it('flags breaches and unset limits', () => {
     expect(gauge(new Dec(600), '500', '80').state).toBe('breached');
     expect(gauge(new Dec(600), null, '80').state).toBe('unset');
