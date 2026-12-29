@@ -266,3 +266,4 @@ input[type=checkbox],input[type=radio]{flex:none;width:1.15rem;height:1.15rem;mi
 .seg{background:color-mix(in srgb,var(--surface2) 70%,transparent)}
 .seg button{border:0;transition:background-color .2s,color .2s,box-shadow .2s}
 .seg button[aria-pressed=true]{box-shadow:0 6px 16px -8px var(--accent)}
+.plan .cta[aria-busy=true]::before{display:none}.plan .cta[aria-busy=true]:disabled{opacity:.85}
