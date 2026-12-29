@@ -16,7 +16,9 @@ const ORIGIN = 'https://ryke.vercel.app';
 const cors = { 'Access-Control-Allow-Origin': ORIGIN, 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS', Vary: 'Origin' };
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 const fail = (error: string, status = 200) => reply({ ok: false, error }, status);
-const secret = () => Deno.env.get('PAYSTACK_SECRET_KEY') ?? '';
+const secret = () => (Deno.env.get('PAYSTACK_SECRET_KEY') ?? '').trim().replace(/^Bearer\s+/i, '').replace(/^["']|["']$/g, '').trim();
+/** Shape of the key only (never the value), to help the owner spot a wrong key. */
+const keyShape = () => { const k = secret(); return `${k.slice(0, 8)}… (${k.length} characters)`; };
 const CURRENCY = (Deno.env.get('PAYSTACK_CURRENCY') ?? 'USD').toUpperCase();
 const PLANS = ['starter', 'pro', 'elite'], INTERVALS = ['monthly', 'yearly'];
 
@@ -83,7 +85,7 @@ Deno.serve(async (req) => {
       const amount = amountMinor(plan as PlanId, interval as Interval)!;
       const reference = `ryke_${crypto.randomUUID().replaceAll('-', '')}`;
       const r = await paystack('/transaction/initialize', { method: 'POST', body: JSON.stringify({ email: u.user.email, amount, currency: CURRENCY, reference, callback_url: `${ORIGIN}/plans`, metadata: { user_id: u.user.id, plan, interval } }) });
-      if (!r.ok) { console.error('paystack init failed', String(r.json?.message)); return fail(`Paystack could not start the payment${r.json?.message ? `: ${String(r.json.message).slice(0, 160)}` : '.'}`); }
+      if (!r.ok) { console.error('paystack init failed', String(r.json?.message)); const m = String(r.json?.message ?? ''); return fail(`Paystack could not start the payment${m ? `: ${m.slice(0, 160)}` : '.'}${/invalid key/i.test(m) ? ` The key this app received starts ${keyShape()}. A live secret key starts sk_live_ and is about 40 characters.` : ''}`); }
       await admin.from('pending_checkouts').insert({ reference, user_id: u.user.id, plan, billing_interval: interval });
       return reply({ ok: true, url: r.json.data.authorization_url, reference });
     }
