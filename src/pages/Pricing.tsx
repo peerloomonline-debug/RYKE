@@ -6,10 +6,12 @@ import { usePlan } from '../lib/plan';
 import { PageHead } from '../components/ui';
 import { Shell } from './Legal';
 
-async function call(body: Record<string, string>) {
-  const { data, error } = await supabase.functions.invoke('payments', { body });
-  if (error) return { ok: false as const, error: 'The payment service could not be reached. Please try again.' };
-  return data as { ok: boolean; error?: string; url?: string; status?: string };
+type Reply = { ok: boolean; error?: string; url?: string; status?: string };
+/** Never waits forever: gives up after 20 seconds with a clear message. */
+async function call(body: Record<string, string>): Promise<Reply> {
+  const timeout = new Promise<Reply>((resolve) => setTimeout(() => resolve({ ok: false, error: 'This is taking longer than expected. Check your connection and try again.' }), 20_000));
+  const request = supabase.functions.invoke('payments', { body }).then(({ data, error }): Reply => (error || !data ? { ok: false, error: 'The payment service could not be reached. Please try again.' } : (data as Reply)), (): Reply => ({ ok: false, error: 'The payment service could not be reached. Please try again.' }));
+  return Promise.race([request, timeout]);
 }
 
 function Table({ signedIn = false }: { signedIn?: boolean }) {
@@ -38,8 +40,14 @@ function Table({ signedIn = false }: { signedIn?: boolean }) {
     if (r.ok && r.url) { window.location.assign(r.url); return; }
     setMsg({ kind: 'bad', text: r.error ?? 'Could not start the payment.' }); setBusy(null);
   }
+  useEffect(() => { // coming back with the browser's Back button must not leave a spinner behind
+    const reset = () => setBusy(null);
+    window.addEventListener('pageshow', reset);
+    return () => window.removeEventListener('pageshow', reset);
+  }, []);
   return (
     <>
+      {msg && <p role="status" className={`banner ${msg.kind}`}>{msg.text}</p>}
       <div className="seg" role="group" aria-label="Billing period">
         <button type="button" aria-pressed={interval === 'monthly'} onClick={() => setInterval('monthly')}>Monthly</button>
         <button type="button" aria-pressed={interval === 'yearly'} onClick={() => setInterval('yearly')}>Yearly <em>extra {YEARLY_DISCOUNT_PCT}% off</em></button>
@@ -56,15 +64,14 @@ function Table({ signedIn = false }: { signedIn?: boolean }) {
               <p className="price"><s aria-label={`was ${pr.list} ${CURRENCY}`}>${pr.list}</s><b>${pr.pay}</b><small>/ {interval === 'monthly' ? 'month' : 'year'}</small></p>
               <p className="hint">{DISCOUNT_PCT}% launch discount included{interval === 'yearly' && pr.saveVsMonthly ? ` · $${pr.perMonth}/mo · you save $${pr.saveVsMonthly} vs 12 monthly payments` : ''}</p>
               <ul>{p.bullets.map((b) => <li key={b}>{b}</li>)}</ul>
-              {mine && <span className="current">Your current plan{renews ? ` · until ${new Date(renews).toLocaleDateString()}` : ''}</span>}
+              {mine && <span className="current">Your current plan{renews ? ` · until ${new Date(renews).toLocaleDateString()}` : ' · no expiry'}</span>}
               {signedIn
-                ? <button className={mine ? 'ghost' : 'primary'} disabled={busy !== null} onClick={() => void subscribe(p)}>{busy === p.id ? 'Opening Paystack…' : mine ? 'Renew or extend' : 'Subscribe'}</button>
-                : <Link className="primary" to="/">Sign in to subscribe</Link>}
+                ? <button className={`cta${mine ? ' alt' : ''}`} disabled={busy !== null} aria-busy={busy === p.id} onClick={() => void subscribe(p)}>{busy === p.id ? <><i className="spin" aria-hidden="true" />Connecting…</> : mine ? 'Renew or extend' : `Choose ${p.name}`}</button>
+                : <Link className="cta" to="/">Sign in to subscribe</Link>}
             </article>
           );
         })}
       </div>
-      {msg && <p role="status" className={`note ${msg.kind === 'bad' ? 'neg' : 'pos'}`}>{msg.text}</p>}
       <p className="note">Prices in {CURRENCY}. Payment is taken on Paystack's secure page; RYKE never sees or stores your card details. Each payment covers one period and does not renew automatically. Taxes may apply. Trading carries a high risk of loss; RYKE is a journal, not financial advice.</p>
     </>
   );

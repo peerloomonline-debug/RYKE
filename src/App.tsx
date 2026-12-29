@@ -9,7 +9,7 @@ import { Layout } from './components/Layout';
 import { DataProvider } from './data/store';
 import { PlanProvider } from './lib/plan';
 import Plans, { PricingPublic } from './pages/Pricing';
-import { Locked } from './components/Locked';
+import { Locked, Paywall } from './components/Locked';
 import Dashboard from './pages/Dashboard';
 
 const OpenTrade = lazy(() => import('./pages/TradeForm'));
@@ -36,7 +36,7 @@ function Gate() {
       fallback={(error, retry) => <AppSkeleton error={error} retry={retry} extra={error ? <button className="ghost" onClick={() => void logout()}>Sign out</button> : undefined} />}>
       <PlanProvider userId={session.user.id}><Layout>
         <Suspense fallback={<PageSkeleton />}>
-          <Routes>
+          <Paywall><Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/open" element={<OpenTrade />} />
             <Route path="/trades/:id/edit" element={<OpenTrade />} />
@@ -52,7 +52,7 @@ function Gate() {
             <Route path="/plans" element={<Plans />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+          </Routes></Paywall>
         </Suspense>
       </Layout></PlanProvider>
     </DataProvider>

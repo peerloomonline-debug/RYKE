@@ -9,8 +9,8 @@ export type PlanId = 'starter' | 'pro' | 'elite';
 export type Interval = 'monthly' | 'yearly';
 export type Feature = 'psychology' | 'reports' | 'import' | 'csv';
 
-/** Set to true only once checkout exists AND `billing_config.enforced` is switched on in the database. */
-export const BILLING_ENFORCED = false;
+/** Locks are live. Keep this in step with `billing_config.enforced` in the database (which enforces the account limit server-side). */
+export const BILLING_ENFORCED = true;
 export const DISCOUNT_PCT = 20;
 export const YEARLY_DISCOUNT_PCT = 5;
 export const CURRENCY = 'USD';

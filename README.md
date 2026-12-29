@@ -78,7 +78,7 @@ On the Accounts page choose **Import MT5 history**. Export the report from MetaT
 ## Plans and billing
 
 - Plans, prices and locks live in `src/config/plans.ts`: Starter $10, Pro $30, Elite $50 a month (final prices, 20% launch discount already included); yearly is 12 months with a further 5% off.
-- `public.subscriptions` is readable by its owner only and writable only by the server (service role / future payment webhook). `public.billing_config.enforced` and `BILLING_ENFORCED` in `plans.ts` are both **off**: nothing is locked until a payment provider is connected. Turn both on together; the database also enforces the per-plan account limit.
+- `public.subscriptions` is readable by its owner only and writable only by the server (service role / payments function). Locks are ON: `BILLING_ENFORCED` in `plans.ts` and `billing_config.enforced` in the database. The owner test account has a complimentary Elite row with no expiry (`provider = owner`).
 - There is no checkout yet, so no payment can be taken and no card data is handled.
 
 ### Paystack setup
