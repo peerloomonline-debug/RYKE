@@ -2,7 +2,8 @@
  * RYKE payments (Paystack). Three entry points on one function:
  *  - POST {action:'checkout', plan, interval}  (signed-in user)  -> Paystack payment page URL
  *  - POST {action:'verify', reference}         (signed-in user)  -> confirms a payment and activates the plan
- *  - POST from Paystack with x-paystack-signature (webhook)       -> activates the plan on charge.success
+ *  - POST {action:'sync'}                      (signed-in user)  -> confirms this user's unfinished checkouts (no webhook needed)
+ *  - POST from Paystack with x-paystack-signature (webhook, optional) -> activates the plan on charge.success
  * The price is always taken from the server table, never from the browser. The secret key lives only in the
  * PAYSTACK_SECRET_KEY function secret. No card data ever reaches RYKE; Paystack hosts the payment page.
  * A payment is applied exactly once (payments.reference is the primary key).
@@ -63,6 +64,7 @@ Deno.serve(async (req) => {
     let evt: any; try { evt = JSON.parse(raw); } catch { return new Response('bad json', { status: 400 }); }
     if (evt?.event === 'charge.success') {
       const ok = await activate(admin, evt.data);
+      if (ok) await admin.from('pending_checkouts').delete().eq('reference', String(evt.data?.reference));
       if (!ok) { console.error('webhook: payment not applied', String(evt?.data?.reference)); return new Response('retry', { status: 500 }); }
     }
     return new Response('ok');
@@ -82,6 +84,7 @@ Deno.serve(async (req) => {
       const reference = `ryke_${crypto.randomUUID().replaceAll('-', '')}`;
       const r = await paystack('/transaction/initialize', { method: 'POST', body: JSON.stringify({ email: u.user.email, amount, currency: CURRENCY, reference, callback_url: `${ORIGIN}/plans`, metadata: { user_id: u.user.id, plan, interval } }) });
       if (!r.ok) { console.error('paystack init failed', String(r.json?.message)); return fail(`Paystack could not start the payment${r.json?.message ? `: ${String(r.json.message).slice(0, 160)}` : '.'}`); }
+      await admin.from('pending_checkouts').insert({ reference, user_id: u.user.id, plan, billing_interval: interval });
       return reply({ ok: true, url: r.json.data.authorization_url, reference });
     }
     if (body.action === 'verify') {
@@ -91,7 +94,21 @@ Deno.serve(async (req) => {
       if (!r.ok) return fail('Could not confirm the payment with Paystack yet. Try again in a moment.');
       if (r.json.data?.metadata?.user_id !== u.user.id) return fail('That payment belongs to another account.', 403);
       if (r.json.data?.status !== 'success') return reply({ ok: true, status: String(r.json.data?.status ?? 'unknown') });
-      return (await activate(admin, r.json.data)) ? reply({ ok: true, status: 'success' }) : fail('The payment did not match the plan price, so it was not applied. Contact support.');
+      const done = await activate(admin, r.json.data);
+      if (done) await admin.from('pending_checkouts').delete().eq('reference', reference);
+      return done ? reply({ ok: true, status: 'success' }) : fail('The payment did not match the plan price, so it was not applied. Contact support.');
+    }
+    if (body.action === 'sync') {
+      const since = new Date(Date.now() - 3 * 86_400_000).toISOString();
+      await admin.from('pending_checkouts').delete().eq('user_id', u.user.id).lt('created_at', since);
+      const { data: pend } = await admin.from('pending_checkouts').select('reference').eq('user_id', u.user.id).limit(10);
+      let activated = 0;
+      for (const p of pend ?? []) {
+        const r = await paystack(`/transaction/verify/${p.reference}`);
+        if (!r.ok || r.json.data?.metadata?.user_id !== u.user.id || r.json.data?.status !== 'success') continue;
+        if (await activate(admin, r.json.data)) { activated++; await admin.from('pending_checkouts').delete().eq('reference', p.reference); }
+      }
+      return reply({ ok: true, activated });
     }
     return fail('Unknown action.', 400);
   } catch (e) {

@@ -84,7 +84,7 @@ On the Accounts page choose **Import MT5 history**. Export the report from MetaT
 ### Paystack setup
 
 1. Supabase Dashboard, Edge Functions, Secrets: add `PAYSTACK_SECRET_KEY` (your Paystack **secret** key; never put it in the repo, in chat or in a `VITE_` variable). Optional: `PAYSTACK_CURRENCY` (default `USD`; USD must be enabled on your Paystack account).
-2. Paystack Dashboard, Settings, API Keys & Webhooks: set the webhook URL to `https://gaaqfdvbcmtfwlsvburq.supabase.co/functions/v1/payments`.
+2. The webhook is optional. Paystack allows one webhook URL per account, so if another project already uses it, leave it alone: RYKE confirms payments itself when the buyer returns or next opens the app.
 3. Make a test payment with a **test** secret key first. Only after a test payment activates a plan, set `BILLING_ENFORCED = true` and `update public.billing_config set enforced = true`.
 
 The `payments` function takes prices from its own server table (`supabase/functions/payments/pricing.ts`, kept in step with `src/config/plans.ts` by a test), checks the webhook signature, confirms amount and currency, and applies each payment once. Payments do not auto-renew.

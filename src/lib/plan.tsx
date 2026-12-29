@@ -17,6 +17,9 @@ export function PlanProvider({ userId, children }: { userId: string; children: R
   const [row, setRow] = useState<Row | null>(null);
   const [loading, setLoading] = useState(true);
   const refresh = useCallback(async () => {
+    // Confirm any checkout that was started but not finished (closed tab, slow bank page); no webhook is needed.
+    const { count } = await supabase.from('pending_checkouts').select('reference', { count: 'exact', head: true }).eq('user_id', userId);
+    if (count) await supabase.functions.invoke('payments', { body: { action: 'sync' } }).catch(() => undefined);
     const { data } = await supabase.from('subscriptions').select('plan,billing_interval,status,current_period_end').eq('user_id', userId).maybeSingle();
     setRow((data as Row | null) ?? null); setLoading(false);
   }, [userId]);
